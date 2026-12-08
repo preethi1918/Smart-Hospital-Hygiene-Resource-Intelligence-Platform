@@ -30,6 +30,8 @@ public class RoomService {
 
     @Autowired(required = false)
     private AuditService auditService;
+    @Autowired(required = false)
+    private RoomReadinessService roomReadinessService;
 
     public RoomService(RoomRepository roomRepository,
                        WardRepository wardRepository,
@@ -138,6 +140,9 @@ public class RoomService {
         Room room = roomRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Room not found with id: " + id));
         ReadinessStatus prev = room.getReadinessStatus();
+        if (readinessStatus == ReadinessStatus.READY_FOR_USE && roomReadinessService != null) {
+            roomReadinessService.assertCanMarkReady(room);
+        }
         room.setReadinessStatus(readinessStatus);
         if (readinessStatus == ReadinessStatus.READY_FOR_USE) {
             room.setLastCleanedAt(LocalDateTime.now());

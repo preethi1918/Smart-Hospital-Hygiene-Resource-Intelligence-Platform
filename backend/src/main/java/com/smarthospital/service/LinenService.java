@@ -14,6 +14,7 @@ import com.smarthospital.repository.BedRepository;
 import com.smarthospital.repository.LinenHistoryRepository;
 import com.smarthospital.repository.LinenRepository;
 import com.smarthospital.repository.WardRepository;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
@@ -32,6 +33,9 @@ public class LinenService {
     private final LinenHistoryRepository linenHistoryRepository;
     private final BedRepository bedRepository;
     private final WardRepository wardRepository;
+
+    @Autowired(required = false)
+    private AuditService auditService;
 
     public LinenService(LinenRepository linenRepository,
                         LinenHistoryRepository linenHistoryRepository,
@@ -101,6 +105,11 @@ public class LinenService {
                 "New linen asset issued and registered into platform inventory."
         );
         linenHistoryRepository.save(history);
+        if (auditService != null) {
+            auditService.logStateChange("LINEN_REGISTERED", "LINEN", saved.getLinenCode(), null,
+                    Map.of("status", saved.getStatus().name(), "type", saved.getLinenType().name()),
+                    "Registered linen item " + saved.getLinenCode());
+        }
 
         return mapToResponse(saved);
     }

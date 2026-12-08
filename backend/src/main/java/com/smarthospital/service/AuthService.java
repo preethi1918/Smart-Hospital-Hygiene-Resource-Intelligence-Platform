@@ -30,17 +30,20 @@ public class AuthService {
     private final PasswordEncoder passwordEncoder;
     private final JwtTokenProvider tokenProvider;
     private final AuthenticationManager authenticationManager;
+    private final AuditService auditService;
 
     public AuthService(UserRepository userRepository,
                        RoleRepository roleRepository,
                        PasswordEncoder passwordEncoder,
                        JwtTokenProvider tokenProvider,
-                       AuthenticationManager authenticationManager) {
+                       AuthenticationManager authenticationManager,
+                       AuditService auditService) {
         this.userRepository = userRepository;
         this.roleRepository = roleRepository;
         this.passwordEncoder = passwordEncoder;
         this.tokenProvider = tokenProvider;
         this.authenticationManager = authenticationManager;
+        this.auditService = auditService;
     }
 
     @Transactional
@@ -82,6 +85,9 @@ public class AuthService {
         user.setStatus(UserStatus.ACTIVE);
 
         User savedUser = userRepository.save(user);
+        auditService.logStateChange("USER_REGISTERED", "USER", savedUser.getEmployeeId(), null,
+                java.util.Map.of("email", savedUser.getEmail(), "role", savedUser.getRole().getRoleCode().name()),
+                "Registered new staff account " + savedUser.getFullName() + " (" + savedUser.getRole().getRoleCode().name() + ")");
 
         UserPrincipal principal = UserPrincipal.create(savedUser);
         String token = tokenProvider.generateTokenFromUserPrincipal(principal);
@@ -118,6 +124,8 @@ public class AuthService {
         });
 
         String token = tokenProvider.generateToken(authentication);
+        auditService.logAction("USER_LOGIN", "USER", userPrincipal.getEmployeeId(),
+                "Authenticated login for " + userPrincipal.getUsername() + " (" + userPrincipal.getRoleCode().name() + ")");
 
         return new AuthResponse(
                 token,

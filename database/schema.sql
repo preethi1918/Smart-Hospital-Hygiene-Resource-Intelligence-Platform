@@ -686,7 +686,9 @@ CREATE TABLE waste_category_configs (
     max_retention_hours INT NOT NULL DEFAULT 24,
     disposal_method VARCHAR(150) NOT NULL,
     segregation_instructions TEXT NULL,
-    active TINYINT(1) NOT NULL DEFAULT 1
+    active TINYINT(1) NOT NULL DEFAULT 1,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- ============================================================================
@@ -707,6 +709,8 @@ CREATE TABLE waste_bins (
     fill_percentage INT NOT NULL DEFAULT 0,
     status VARCHAR(40) NOT NULL DEFAULT 'ACTIVE_NORMAL',
     last_emptied_at DATETIME NULL,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     CONSTRAINT fk_waste_bin_ward FOREIGN KEY (ward_id) REFERENCES wards (ward_id) ON DELETE SET NULL ON UPDATE CASCADE,
     CONSTRAINT fk_waste_bin_room FOREIGN KEY (room_id) REFERENCES rooms (room_id) ON DELETE SET NULL ON UPDATE CASCADE,
     INDEX idx_waste_bin_qr (qr_code_identifier),

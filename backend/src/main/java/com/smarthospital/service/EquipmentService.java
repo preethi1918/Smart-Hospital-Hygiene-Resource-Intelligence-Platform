@@ -16,6 +16,7 @@ import com.smarthospital.repository.EquipmentRepository;
 import com.smarthospital.repository.MaintenanceLogRepository;
 import com.smarthospital.repository.RoomRepository;
 import com.smarthospital.repository.WardRepository;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
@@ -36,6 +37,9 @@ public class EquipmentService {
     private final MaintenanceLogRepository maintenanceLogRepository;
     private final WardRepository wardRepository;
     private final RoomRepository roomRepository;
+
+    @Autowired(required = false)
+    private AuditService auditService;
 
     public EquipmentService(EquipmentRepository equipmentRepository,
                             EquipmentHistoryRepository equipmentHistoryRepository,
@@ -84,6 +88,12 @@ public class EquipmentService {
                             "Automatic maintenance-due detection: Next maintenance scheduled date (" + eq.getNextMaintenanceDue() + ") has elapsed. Equipment status transitioned to MAINTENANCE."
                     );
                     equipmentHistoryRepository.save(history);
+                    if (auditService != null) {
+                        auditService.logStateChange("EQUIPMENT_MAINTENANCE_FLAGGED", "EQUIPMENT", eq.getEquipmentCode(),
+                                oldStatus != null ? Map.of("status", oldStatus.name()) : null,
+                                Map.of("status", EquipmentStatus.MAINTENANCE.name()),
+                                "Auto-flagged overdue maintenance on equipment " + eq.getEquipmentCode());
+                    }
                     flagged.add(mapToResponse(eq));
                 }
             }

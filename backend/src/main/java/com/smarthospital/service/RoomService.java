@@ -13,6 +13,7 @@ import com.smarthospital.model.enums.RoomType;
 import com.smarthospital.repository.BedRepository;
 import com.smarthospital.repository.RoomRepository;
 import com.smarthospital.repository.WardRepository;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -26,6 +27,9 @@ public class RoomService {
     private final RoomRepository roomRepository;
     private final WardRepository wardRepository;
     private final BedRepository bedRepository;
+
+    @Autowired(required = false)
+    private AuditService auditService;
 
     public RoomService(RoomRepository roomRepository,
                        WardRepository wardRepository,
@@ -133,11 +137,18 @@ public class RoomService {
     public RoomResponse updateReadinessStatus(Long id, ReadinessStatus readinessStatus) {
         Room room = roomRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Room not found with id: " + id));
+        ReadinessStatus prev = room.getReadinessStatus();
         room.setReadinessStatus(readinessStatus);
         if (readinessStatus == ReadinessStatus.READY_FOR_USE) {
             room.setLastCleanedAt(LocalDateTime.now());
         }
         Room saved = roomRepository.save(room);
+        if (auditService != null) {
+            auditService.logStateChange("ROOM_READINESS_UPDATED", "ROOM", saved.getRoomNumber(),
+                    prev != null ? java.util.Map.of("status", prev.name()) : null,
+                    java.util.Map.of("status", readinessStatus.name()),
+                    "Updated room " + saved.getRoomNumber() + " readiness status to " + readinessStatus.name());
+        }
         return mapToResponse(saved);
     }
 

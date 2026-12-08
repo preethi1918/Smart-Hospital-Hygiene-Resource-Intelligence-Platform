@@ -1,0 +1,28 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": "express",
+  "rewrites": [
+    { "source": "/login", "destination": "/login.html" },
+    { "source": "/structure", "destination": "/structure.html" },
+    { "source": "/hospitals", "destination": "/structure.html" },
+    { "source": "/wards", "destination": "/structure.html" },
+    { "source": "/rooms", "destination": "/structure.html" },
+    { "source": "/beds", "destination": "/structure.html" },
+    { "source": "/linen", "destination": "/linen.html" },
+    { "source": "/cleaning", "destination": "/cleaning.html" },
+    { "source": "/qr", "destination": "/qr.html" },
+    { "source": "/scanner", "destination": "/scan.html" },
+    { "source": "/scan", "destination": "/scan.html" },
+    { "source": "/equipment", "destination": "/equipment.html" },
+    { "source": "/maintenance", "destination": "/maintenance.html" },
+    { "source": "/inventory", "destination": "/inventory.html" },
+    { "source": "/waste", "destination": "/waste.html" },
+    { "source": "/staff", "destination": "/staff.html" },
+    { "source": "/readiness", "destination": "/readiness.html" },
+    { "source": "/analytics", "destination": "/analytics.html" },
+    { "source": "/alerts", "destination": "/alerts.html" },
+    { "source": "/audit", "destination": "/audit.html" },
+    { "source": "/predictions", "destination": "/predictions.html" },
+    { "source": "/settings", "destination": "/settings.html" }
+  ]
+}

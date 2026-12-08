@@ -14,6 +14,7 @@ class HospitalIntelligenceApp {
 
     this.ws = null;
     this.wsReconnectTimer = null;
+    this.httpPollTimer = null;
     this.alertsManager = null;
     this.hygieneMonitor = null;
     this.resourceMonitor = null;
@@ -107,12 +108,14 @@ class HospitalIntelligenceApp {
     const wsUrl = `${protocol}//${window.location.host}`;
 
     this.updateConnectionStatus('connecting', 'Connecting...');
+    this.fetchTelemetrySnapshot();
 
     try {
       this.ws = new WebSocket(wsUrl);
 
       this.ws.onopen = () => {
         this.updateConnectionStatus('connected', 'Live Telemetry Active');
+        this.stopHttpFallback();
         if (this.wsReconnectTimer) {
           clearTimeout(this.wsReconnectTimer);
           this.wsReconnectTimer = null;
@@ -129,16 +132,50 @@ class HospitalIntelligenceApp {
       };
 
       this.ws.onclose = () => {
-        this.updateConnectionStatus('disconnected', 'Reconnecting...');
+        this.startHttpFallback();
         this.scheduleReconnect();
       };
 
-      this.ws.onerror = (err) => {
-        console.warn('WebSocket error:', err);
-        this.ws.close();
+      this.ws.onerror = () => {
+        this.startHttpFallback();
+        if (this.ws && this.ws.readyState !== WebSocket.CLOSED) {
+          this.ws.close();
+        }
       };
     } catch (e) {
+      this.startHttpFallback();
       this.scheduleReconnect();
+    }
+  }
+
+  async fetchTelemetrySnapshot() {
+    try {
+      const res = await fetch('/api/status');
+      if (!res.ok) return;
+      const data = await res.json();
+      if (data && data.zones) {
+        this.handleSocketMessage({ type: 'INIT_STATE', data });
+        if (!this.ws || this.ws.readyState !== WebSocket.OPEN) {
+          this.updateConnectionStatus('connected', 'Live Telemetry Sync');
+        }
+      }
+    } catch (_) {
+      if (!this.ws || this.ws.readyState !== WebSocket.OPEN) {
+        this.updateConnectionStatus('disconnected', 'Reconnecting...');
+      }
+    }
+  }
+
+  startHttpFallback() {
+    if (this.httpPollTimer) return;
+    this.fetchTelemetrySnapshot();
+    this.httpPollTimer = setInterval(() => this.fetchTelemetrySnapshot(), 5000);
+  }
+
+  stopHttpFallback() {
+    if (this.httpPollTimer) {
+      clearInterval(this.httpPollTimer);
+      this.httpPollTimer = null;
     }
   }
 
@@ -147,7 +184,7 @@ class HospitalIntelligenceApp {
     this.wsReconnectTimer = setTimeout(() => {
       this.wsReconnectTimer = null;
       this.connectWebSocket();
-    }, 3000);
+    }, 8000);
   }
 
   updateConnectionStatus(status, text) {

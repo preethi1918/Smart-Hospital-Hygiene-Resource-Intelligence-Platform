@@ -87,10 +87,10 @@ app.use([
   proxyToSpringBoot(req, res);
 });
 
-// WebSocket Server
-const wss = new WebSocketServer({ server });
-
+// Initialize Hospital Simulation Engine state (tick loop only starts in standalone server mode)
+let wss = null;
 function broadcast(data) {
+  if (!wss) return;
   const payload = JSON.stringify(data);
   wss.clients.forEach(client => {
     if (client.readyState === 1) { // 1 = OPEN
@@ -99,33 +99,7 @@ function broadcast(data) {
   });
 }
 
-// Initialize Hospital Simulation Engine
 const engine = new HospitalSimulationEngine(broadcast);
-engine.start();
-
-wss.on('connection', ws => {
-  // Send immediate state snapshot upon client connection
-  ws.send(JSON.stringify({
-    type: 'INIT_STATE',
-    data: {
-      zones: engine.zones,
-      resources: engine.resources,
-      alerts: engine.alerts,
-      systemStats: engine.getSystemStats()
-    }
-  }));
-
-  ws.on('message', message => {
-    try {
-      const parsed = JSON.parse(message);
-      if (parsed.type === 'PING') {
-        ws.send(JSON.stringify({ type: 'PONG', timestamp: Date.now() }));
-      }
-    } catch (e) {
-      console.error('Error handling WS client message:', e);
-    }
-  });
-});
 
 // REST API Endpoints
 app.get('/api/status', (req, res) => {
@@ -238,10 +212,40 @@ app.get('*', (req, res) => {
   res.sendFile(path.join(__dirname, '../public/index.html'));
 });
 
-server.listen(PORT, '0.0.0.0', () => {
-  console.log(`=======================================================`);
-  console.log(`🏥 Smart Hospital Hygiene & Resource Intelligence Platform`);
-  console.log(`🌐 Express Gateway listening on port ${PORT} (proxy -> ${BACKEND_URL})`);
-  console.log(`📡 WebSocket telemetry stream active on port ${PORT}`);
-  console.log(`=======================================================`);
-});
+if (require.main === module) {
+  wss = new WebSocketServer({ server });
+  wss.on('connection', ws => {
+    ws.send(JSON.stringify({
+      type: 'INIT_STATE',
+      data: {
+        zones: engine.zones,
+        resources: engine.resources,
+        alerts: engine.alerts,
+        systemStats: engine.getSystemStats()
+      }
+    }));
+
+    ws.on('message', message => {
+      try {
+        const parsed = JSON.parse(message);
+        if (parsed.type === 'PING') {
+          ws.send(JSON.stringify({ type: 'PONG', timestamp: Date.now() }));
+        }
+      } catch (e) {
+        console.error('Error handling WS client message:', e);
+      }
+    });
+  });
+
+  engine.start();
+
+  server.listen(PORT, '0.0.0.0', () => {
+    console.log(`=======================================================`);
+    console.log(`🏥 Smart Hospital Hygiene & Resource Intelligence Platform`);
+    console.log(`🌐 Express Gateway listening on port ${PORT} (proxy -> ${BACKEND_URL})`);
+    console.log(`📡 WebSocket telemetry stream active on port ${PORT}`);
+    console.log(`=======================================================`);
+  });
+}
+
+module.exports = app;

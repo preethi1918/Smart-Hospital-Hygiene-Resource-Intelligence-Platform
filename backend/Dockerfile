@@ -11,4 +11,4 @@ WORKDIR /app
 COPY --from=builder /build/target/smart-hospital-backend-1.0.0-SNAPSHOT.jar app.jar
 EXPOSE 8080
 HEALTHCHECK --interval=20s --timeout=5s --start-period=45s --retries=5 CMD sh -c "curl -fsS http://127.0.0.1:${PORT:-8080}/actuator/health || exit 1"
-ENTRYPOINT ["java", "-XX:+UseContainerSupport", "-XX:MaxRAMPercentage=75.0", "-Djava.security.egd=file:/dev/./urandom", "-jar", "app.jar"]
+ENTRYPOINT ["sh", "-c", "exec java ${JAVA_OPTS:--XX:+UseContainerSupport -XX:MaxRAMPercentage=60.0 -XX:MaxMetaspaceSize=128m -Xss256k} -Djava.security.egd=file:/dev/./urandom -jar app.jar"]

@@ -35,6 +35,9 @@ public class PredictionService {
     @Value("${ml.service.url:http://127.0.0.1:8000}")
     private String mlServiceUrl;
 
+    @Value("${ml.service.timeout-seconds:55}")
+    private long mlRequestTimeoutSeconds;
+
     private final WardRepository wardRepository;
     private final RoomRepository roomRepository;
     private final BedRepository bedRepository;
@@ -54,7 +57,7 @@ public class PredictionService {
     private final ObjectMapper objectMapper;
 
     private final HttpClient httpClient = HttpClient.newBuilder()
-            .connectTimeout(Duration.ofSeconds(15))
+            .connectTimeout(Duration.ofSeconds(45))
             .build();
 
     public PredictionService(WardRepository wardRepository,
@@ -102,7 +105,7 @@ public class PredictionService {
             HttpRequest httpReq = HttpRequest.newBuilder()
                     .uri(URI.create(mlServiceUrl + "/predict/comprehensive"))
                     .header("Content-Type", "application/json")
-                    .timeout(Duration.ofSeconds(25))
+                    .timeout(Duration.ofSeconds(mlRequestTimeoutSeconds))
                     .POST(HttpRequest.BodyPublishers.ofString(requestBody))
                     .build();
 
@@ -164,7 +167,7 @@ public class PredictionService {
         try {
             HttpRequest httpReq = HttpRequest.newBuilder()
                     .uri(URI.create(mlServiceUrl + "/metrics"))
-                    .timeout(Duration.ofSeconds(10))
+                    .timeout(Duration.ofSeconds(mlRequestTimeoutSeconds))
                     .GET()
                     .build();
             HttpResponse<String> response = httpClient.send(httpReq, HttpResponse.BodyHandlers.ofString());

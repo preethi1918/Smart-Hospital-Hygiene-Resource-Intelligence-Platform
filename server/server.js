@@ -20,6 +20,7 @@ app.use(express.static(path.join(__dirname, '../public')));
 
 // Spring Boot Backend Proxy (supports both HTTP and HTTPS upstream BACKEND_URL)
 const BACKEND_URL = (process.env.BACKEND_URL || 'http://127.0.0.1:8080').replace(/\/+$/, '');
+const BACKEND_TIMEOUT_MS = Number(process.env.BACKEND_TIMEOUT_MS || 65000);
 function proxyToSpringBoot(req, res) {
   const targetUrl = new URL(req.originalUrl, BACKEND_URL);
   const transport = targetUrl.protocol === 'https:' ? https : http;
@@ -33,14 +34,14 @@ function proxyToSpringBoot(req, res) {
   const proxyReq = transport.request(targetUrl, {
     method: req.method,
     headers: forwardHeaders,
-    timeout: 30000
+    timeout: BACKEND_TIMEOUT_MS
   }, (proxyRes) => {
     res.writeHead(proxyRes.statusCode, proxyRes.headers);
     proxyRes.pipe(res);
   });
 
   proxyReq.on('timeout', () => {
-    proxyReq.destroy(new Error('Upstream Spring Boot request timed out after 30s'));
+    proxyReq.destroy(new Error(`Upstream Spring Boot request timed out after ${BACKEND_TIMEOUT_MS}ms`));
   });
 
   proxyReq.on('error', (err) => {

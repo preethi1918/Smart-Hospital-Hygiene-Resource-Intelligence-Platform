@@ -3,12 +3,14 @@
  * Verifies all 20 Frontend Screens + Express Gateway Proxy -> Spring Boot REST API -> Python FastAPI ML Service
  */
 const http = require('http');
+const https = require('https');
 
 const BASE_URL = process.env.GATEWAY_URL || 'http://127.0.0.1:3000';
 
 function req(method, path, body, token) {
   return new Promise((resolve, reject) => {
     const url = new URL(path, BASE_URL);
+    const transport = url.protocol === 'https:' ? https : http;
     const headers = {};
     if (token) headers['Authorization'] = `Bearer ${token}`;
     let payload = null;
@@ -17,7 +19,7 @@ function req(method, path, body, token) {
       headers['Content-Type'] = 'application/json';
       headers['Content-Length'] = Buffer.byteLength(payload);
     }
-    const r = http.request(url, { method, headers }, (res) => {
+    const r = transport.request(url, { method, headers }, (res) => {
       let data = '';
       res.on('data', chunk => { data += chunk; });
       res.on('end', () => {

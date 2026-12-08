@@ -7,30 +7,44 @@
 INSERT IGNORE INTO roles (role_code, role_name, description) VALUES
 ('HYGIENE_SUPERVISOR', 'Hygiene & Environmental Supervisor', 'Cleaning verification, checklists, ward hygiene and readiness governance');
 
--- 2. Extend existing Inventory, Tasks, Waste Logs, and Audit Logs tables
-ALTER TABLE inventory
-    ADD COLUMN IF NOT EXISTS expiry_date DATE NULL,
-    ADD COLUMN IF NOT EXISTS supplier_name VARCHAR(150) NULL,
-    ADD COLUMN IF NOT EXISTS supplier_contact VARCHAR(100) NULL,
-    ADD COLUMN IF NOT EXISTS batch_number VARCHAR(100) NULL,
-    ADD COLUMN IF NOT EXISTS location_name VARCHAR(150) NULL DEFAULT 'Central Hospital Depot',
-    ADD COLUMN IF NOT EXISTS notes TEXT NULL;
+-- 2. Extend existing Inventory, Tasks, Waste Logs, and Audit Logs tables (MySQL 8.0+ idempotent helper)
+DROP PROCEDURE IF EXISTS _sh_add_col_if_missing;
+DELIMITER $$
+CREATE PROCEDURE _sh_add_col_if_missing(IN tbl VARCHAR(64), IN col VARCHAR(64), IN ddl TEXT)
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1 FROM INFORMATION_SCHEMA.COLUMNS
+        WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = tbl AND COLUMN_NAME = col
+    ) THEN
+        SET @sql_stmt = CONCAT('ALTER TABLE `', tbl, '` ADD COLUMN `', col, '` ', ddl);
+        PREPARE stmt FROM @sql_stmt;
+        EXECUTE stmt;
+        DEALLOCATE PREPARE stmt;
+    END IF;
+END$$
+DELIMITER ;
 
-ALTER TABLE tasks
-    ADD COLUMN IF NOT EXISTS deadline_at DATETIME NULL DEFAULT NULL;
+CALL _sh_add_col_if_missing('inventory', 'expiry_date', 'DATE NULL');
+CALL _sh_add_col_if_missing('inventory', 'supplier_name', 'VARCHAR(150) NULL');
+CALL _sh_add_col_if_missing('inventory', 'supplier_contact', 'VARCHAR(100) NULL');
+CALL _sh_add_col_if_missing('inventory', 'batch_number', 'VARCHAR(100) NULL');
+CALL _sh_add_col_if_missing('inventory', 'location_name', "VARCHAR(150) NULL DEFAULT 'Central Hospital Depot'");
+CALL _sh_add_col_if_missing('inventory', 'notes', 'TEXT NULL');
 
-ALTER TABLE waste_logs
-    MODIFY COLUMN collected_by_user_id BIGINT NULL,
-    ADD COLUMN IF NOT EXISTS waste_bin_id BIGINT NULL,
-    ADD COLUMN IF NOT EXISTS manifest_number VARCHAR(80) NULL,
-    ADD COLUMN IF NOT EXISTS responsible_staff_name VARCHAR(150) NULL,
-    ADD COLUMN IF NOT EXISTS workflow_status VARCHAR(40) NULL DEFAULT 'COLLECTED',
-    ADD COLUMN IF NOT EXISTS segregation_verified TINYINT(1) NULL DEFAULT 1,
-    ADD COLUMN IF NOT EXISTS disposed_at DATETIME NULL,
-    ADD COLUMN IF NOT EXISTS notes TEXT NULL;
+CALL _sh_add_col_if_missing('tasks', 'deadline_at', 'DATETIME NULL DEFAULT NULL');
 
-ALTER TABLE audit_logs
-    ADD COLUMN IF NOT EXISTS actor_name VARCHAR(150) NULL;
+ALTER TABLE waste_logs MODIFY COLUMN collected_by_user_id BIGINT NULL;
+CALL _sh_add_col_if_missing('waste_logs', 'waste_bin_id', 'BIGINT NULL');
+CALL _sh_add_col_if_missing('waste_logs', 'manifest_number', 'VARCHAR(80) NULL');
+CALL _sh_add_col_if_missing('waste_logs', 'responsible_staff_name', 'VARCHAR(150) NULL');
+CALL _sh_add_col_if_missing('waste_logs', 'workflow_status', "VARCHAR(40) NULL DEFAULT 'COLLECTED'");
+CALL _sh_add_col_if_missing('waste_logs', 'segregation_verified', 'TINYINT(1) NULL DEFAULT 1');
+CALL _sh_add_col_if_missing('waste_logs', 'disposed_at', 'DATETIME NULL');
+CALL _sh_add_col_if_missing('waste_logs', 'notes', 'TEXT NULL');
+
+CALL _sh_add_col_if_missing('audit_logs', 'actor_name', 'VARCHAR(150) NULL');
+
+DROP PROCEDURE IF EXISTS _sh_add_col_if_missing;
 
 -- 3. New Operational Tables
 CREATE TABLE IF NOT EXISTS maintenance_requests (

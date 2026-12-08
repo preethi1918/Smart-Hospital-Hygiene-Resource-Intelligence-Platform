@@ -252,11 +252,15 @@ public class DataInitializer implements CommandLineRunner {
 
     private void createSeedUser(String empId, String email, String rawPass, String first, String last,
                                 String dept, String phone, RoleCode roleCode) {
-        if (userRepository.findByEmail(email).isEmpty() && userRepository.findByEmployeeId(empId).isEmpty()) {
+        if (userRepository.findByEmail(email).isEmpty()) {
+            String resolvedEmpId = userRepository.findByEmployeeId(empId).isEmpty() ? empId : empId + "-APP";
+            if (userRepository.findByEmployeeId(resolvedEmpId).isPresent()) {
+                return;
+            }
             Role role = roleRepository.findByRoleCode(roleCode).orElseGet(() ->
                     roleRepository.save(new Role(roleCode, roleCode.name().replace('_', ' '), "Hospital system role for " + roleCode)));
             User u = new User();
-            u.setEmployeeId(empId);
+            u.setEmployeeId(resolvedEmpId);
             u.setEmail(email);
             u.setPasswordHash(passwordEncoder.encode(rawPass));
             u.setFirstName(first);

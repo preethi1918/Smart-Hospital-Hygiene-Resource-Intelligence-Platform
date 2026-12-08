@@ -54,7 +54,7 @@ public class PredictionService {
     private final ObjectMapper objectMapper;
 
     private final HttpClient httpClient = HttpClient.newBuilder()
-            .connectTimeout(Duration.ofSeconds(3))
+            .connectTimeout(Duration.ofSeconds(15))
             .build();
 
     public PredictionService(WardRepository wardRepository,
@@ -102,7 +102,7 @@ public class PredictionService {
             HttpRequest httpReq = HttpRequest.newBuilder()
                     .uri(URI.create(mlServiceUrl + "/predict/comprehensive"))
                     .header("Content-Type", "application/json")
-                    .timeout(Duration.ofSeconds(10))
+                    .timeout(Duration.ofSeconds(25))
                     .POST(HttpRequest.BodyPublishers.ofString(requestBody))
                     .build();
 
@@ -128,8 +128,7 @@ public class PredictionService {
         fallback.put("mlServiceOnline", false);
         fallback.put("insufficientData", true);
         fallback.put("sufficiencyWarnings", List.of(
-                "Python FastAPI ML service is offline at " + mlServiceUrl
-                        + ". Start `uvicorn app:app --port 8000` in ml/ to compute live Scikit-learn predictions."
+                "Predictive ML Engine is currently warming up or unreachable. Stored historical predictions remain available."
         ));
         fallback.put("storedHistory", getStoredPredictions(null));
         fallback.put("modelMetricsSummary", getCachedMetricsFromDisk());
@@ -165,7 +164,7 @@ public class PredictionService {
         try {
             HttpRequest httpReq = HttpRequest.newBuilder()
                     .uri(URI.create(mlServiceUrl + "/metrics"))
-                    .timeout(Duration.ofSeconds(4))
+                    .timeout(Duration.ofSeconds(10))
                     .GET()
                     .build();
             HttpResponse<String> response = httpClient.send(httpReq, HttpResponse.BodyHandlers.ofString());
@@ -199,7 +198,7 @@ public class PredictionService {
         } catch (Exception ex) {
             logger.warn("Unable to retrain ML service: {}", ex.getMessage());
         }
-        return Map.of("status", "OFFLINE", "message", "Start Python FastAPI ML service to retrain models");
+        return Map.of("status", "OFFLINE", "message", "Predictive ML Engine is currently unreachable or warming up");
     }
 
     private Map<String, Object> buildOperationalPayload() {

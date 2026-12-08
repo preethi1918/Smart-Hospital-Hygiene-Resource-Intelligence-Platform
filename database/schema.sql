@@ -260,20 +260,21 @@ CREATE TABLE beds (
 -- ============================================================================
 CREATE TABLE linen (
     linen_id BIGINT AUTO_INCREMENT PRIMARY KEY,
-    rfid_tag_or_barcode VARCHAR(100) NOT NULL UNIQUE COMMENT 'RFID chip or sewn barcode identifier',
-    linen_type ENUM(
-        'BEDSHEET_ICU',
-        'BEDSHEET_GENERAL',
-        'PILLOW_COVER',
-        'BLANKET_THERMAL',
-        'SURGICAL_GOWN',
-        'SURGICAL_DRAPE',
-        'TOWEL'
-    ) NOT NULL,
+    linen_code VARCHAR(100) NOT NULL UNIQUE COMMENT 'Unique linen asset tag e.g. LN-ICU-001',
+    rfid_tag_or_barcode VARCHAR(100) NULL UNIQUE COMMENT 'RFID chip or sewn barcode identifier',
+    linen_type VARCHAR(50) NOT NULL,
+    status VARCHAR(50) NOT NULL DEFAULT 'CLEAN',
+    current_location VARCHAR(150) NOT NULL DEFAULT 'Central Linen Storage',
     assigned_bed_id BIGINT NULL,
     assigned_ward_id INT NULL,
+    wash_cycle_count INT NOT NULL DEFAULT 0,
     lifecycle_wash_count INT NOT NULL DEFAULT 0,
+    max_wash_cycles INT NOT NULL DEFAULT 60,
     max_recommended_wash_cycles INT NOT NULL DEFAULT 60,
+    issue_date DATE NOT NULL,
+    last_washed_date DATE NULL DEFAULT NULL,
+    damage_status VARCHAR(50) NOT NULL DEFAULT 'NONE',
+    damage_notes VARCHAR(500) NULL,
     hygiene_state ENUM(
         'CLEAN_STERILIZED',
         'IN_USE',
@@ -290,6 +291,7 @@ CREATE TABLE linen (
         REFERENCES beds (bed_id) ON DELETE SET NULL ON UPDATE CASCADE,
     CONSTRAINT fk_linen_ward FOREIGN KEY (assigned_ward_id) 
         REFERENCES wards (ward_id) ON DELETE SET NULL ON UPDATE CASCADE,
+    INDEX idx_linen_code (linen_code),
     INDEX idx_linen_rfid (rfid_tag_or_barcode),
     INDEX idx_linen_assigned_bed (assigned_bed_id),
     INDEX idx_linen_assigned_ward (assigned_ward_id),
@@ -316,9 +318,11 @@ CREATE TABLE equipment (
         'SURGICAL_CAUTERY',
         'AUTOCLAVE'
     ) NOT NULL,
+    location_name VARCHAR(200) NULL,
     current_ward_id INT NULL,
     current_room_id BIGINT NULL,
     qr_code_identifier VARCHAR(100) NOT NULL UNIQUE COMMENT 'Scannable equipment verification QR',
+    status VARCHAR(50) NOT NULL DEFAULT 'AVAILABLE',
     operational_status ENUM(
         'AVAILABLE_STERILE',
         'IN_USE',
@@ -327,8 +331,13 @@ CREATE TABLE equipment (
         'CALIBRATION_OVERDUE',
         'DECOMMISSIONED'
     ) NOT NULL DEFAULT 'AVAILABLE_STERILE',
+    purchase_date DATE NULL DEFAULT NULL,
     last_maintenance_date DATE NULL DEFAULT NULL,
     next_maintenance_due DATE NOT NULL,
+    condition_status VARCHAR(50) NOT NULL DEFAULT 'GOOD',
+    model_number VARCHAR(100) NULL,
+    manufacturer VARCHAR(150) NULL,
+    notes TEXT NULL,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     CONSTRAINT fk_equipment_ward FOREIGN KEY (current_ward_id) 
@@ -391,43 +400,33 @@ CREATE TABLE inventory (
 CREATE TABLE tasks (
     task_id BIGINT AUTO_INCREMENT PRIMARY KEY,
     task_code VARCHAR(50) NOT NULL UNIQUE COMMENT 'Sequential task identifier e.g. TSK-20261018-001',
-    task_type ENUM(
-        'TERMINAL_ROOM_CLEAN',
-        'ROUTINE_WARD_MOP',
-        'BED_LINEN_CHANGE',
-        'UVC_STERILIZATION_CYCLE',
-        'BIO_WASTE_COLLECTION',
-        'EQUIPMENT_MAINTENANCE',
-        'DISPENSER_REFILL',
-        'EMERGENCY_SPILL_RESPONSE'
-    ) NOT NULL,
+    task_type VARCHAR(50) NOT NULL,
     priority ENUM('ROUTINE', 'URGENT', 'STAT_EMERGENCY') NOT NULL DEFAULT 'ROUTINE',
     assigned_to_user_id BIGINT NULL COMMENT 'Staff member executing the task',
-    assigned_by_user_id BIGINT NOT NULL COMMENT 'Supervisor/Manager or system',
+    assigned_by_user_id BIGINT NULL COMMENT 'Supervisor/Manager or system',
     target_ward_id INT NULL,
     target_room_id BIGINT NULL,
     target_bed_id BIGINT NULL,
     target_equipment_id BIGINT NULL,
+    location_name VARCHAR(200) NULL,
+    location_type VARCHAR(50) NULL DEFAULT 'ROOM',
+    target_qr_code VARCHAR(100) NULL,
+    assigned_staff_name VARCHAR(150) NULL,
+    completed_by_staff_name VARCHAR(150) NULL,
+    verified_by_staff_name VARCHAR(150) NULL,
     scheduled_start_time DATETIME NOT NULL,
     deadline_at DATETIME NULL DEFAULT NULL,
     actual_start_time DATETIME NULL DEFAULT NULL,
     actual_end_time DATETIME NULL DEFAULT NULL,
-    status ENUM(
-        'PENDING',
-        'ASSIGNED',
-        'IN_PROGRESS',
-        'COMPLETED',
-        'VERIFIED',
-        'OVERDUE',
-        'CANCELLED'
-    ) NOT NULL DEFAULT 'PENDING',
+    status VARCHAR(50) NOT NULL DEFAULT 'PENDING',
     special_instructions TEXT NULL,
+    notes TEXT NULL,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     CONSTRAINT fk_tasks_assigned_to FOREIGN KEY (assigned_to_user_id) 
         REFERENCES users (user_id) ON DELETE SET NULL ON UPDATE CASCADE,
     CONSTRAINT fk_tasks_assigned_by FOREIGN KEY (assigned_by_user_id) 
-        REFERENCES users (user_id) ON DELETE RESTRICT ON UPDATE CASCADE,
+        REFERENCES users (user_id) ON DELETE SET NULL ON UPDATE CASCADE,
     CONSTRAINT fk_tasks_ward FOREIGN KEY (target_ward_id) 
         REFERENCES wards (ward_id) ON DELETE SET NULL ON UPDATE CASCADE,
     CONSTRAINT fk_tasks_room FOREIGN KEY (target_room_id) 
@@ -453,10 +452,14 @@ CREATE TABLE tasks (
 CREATE TABLE cleaning_logs (
     cleaning_log_id BIGINT AUTO_INCREMENT PRIMARY KEY,
     task_id BIGINT NULL,
-    room_id BIGINT NOT NULL,
+    room_id BIGINT NULL,
     bed_id BIGINT NULL,
-    performed_by_user_id BIGINT NOT NULL,
+    performed_by_user_id BIGINT NULL,
     verified_by_user_id BIGINT NULL COMMENT 'Supervisor verification',
+    location_name VARCHAR(200) NULL,
+    location_type VARCHAR(50) NULL DEFAULT 'ROOM',
+    performed_by_staff_name VARCHAR(150) NULL,
+    verified_by_staff_name VARCHAR(150) NULL,
     cleaning_method ENUM(
         'SURFACE_CHEMICAL_WIPE',
         'TERMINAL_DECONTAMINATION',
@@ -467,19 +470,19 @@ CREATE TABLE cleaning_logs (
     disinfectant_used VARCHAR(150) NULL,
     qr_scanned_token VARCHAR(100) NOT NULL COMMENT 'Verification token scanned from physical room/bed QR',
     hygiene_score_post_clean DECIMAL(5,2) NULL COMMENT 'Microbial or checklist score after cleaning',
-    status ENUM('SUBMITTED', 'APPROVED', 'REJECTED_RECLEAN_REQUIRED') NOT NULL DEFAULT 'SUBMITTED',
+    status VARCHAR(50) NOT NULL DEFAULT 'COMPLETED',
     notes TEXT NULL,
-    started_at DATETIME NOT NULL,
+    started_at DATETIME NULL,
     completed_at DATETIME NOT NULL,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     CONSTRAINT fk_cleaning_logs_task FOREIGN KEY (task_id) 
         REFERENCES tasks (task_id) ON DELETE SET NULL ON UPDATE CASCADE,
     CONSTRAINT fk_cleaning_logs_room FOREIGN KEY (room_id) 
-        REFERENCES rooms (room_id) ON DELETE RESTRICT ON UPDATE CASCADE,
+        REFERENCES rooms (room_id) ON DELETE SET NULL ON UPDATE CASCADE,
     CONSTRAINT fk_cleaning_logs_bed FOREIGN KEY (bed_id) 
         REFERENCES beds (bed_id) ON DELETE SET NULL ON UPDATE CASCADE,
     CONSTRAINT fk_cleaning_logs_performer FOREIGN KEY (performed_by_user_id) 
-        REFERENCES users (user_id) ON DELETE RESTRICT ON UPDATE CASCADE,
+        REFERENCES users (user_id) ON DELETE SET NULL ON UPDATE CASCADE,
     CONSTRAINT fk_cleaning_logs_verifier FOREIGN KEY (verified_by_user_id) 
         REFERENCES users (user_id) ON DELETE SET NULL ON UPDATE CASCADE,
     INDEX idx_cleaning_logs_task (task_id),
@@ -498,7 +501,8 @@ CREATE TABLE maintenance_logs (
     maintenance_log_id BIGINT AUTO_INCREMENT PRIMARY KEY,
     task_id BIGINT NULL,
     equipment_id BIGINT NOT NULL,
-    performed_by_user_id BIGINT NOT NULL,
+    performed_by_user_id BIGINT NULL,
+    performed_by_staff_name VARCHAR(150) NULL,
     maintenance_type ENUM(
         'PREVENTIVE_PLANNED',
         'CORRECTIVE_BREAKDOWN',
@@ -508,12 +512,7 @@ CREATE TABLE maintenance_logs (
     ) NOT NULL,
     parts_replaced TEXT NULL,
     cost DECIMAL(10,2) NOT NULL DEFAULT 0.00,
-    status ENUM(
-        'IN_PROGRESS',
-        'SUCCESSFUL_PASSED',
-        'FAILED_REQUIRES_OEM',
-        'PENDING_PARTS'
-    ) NOT NULL DEFAULT 'SUCCESSFUL_PASSED',
+    status VARCHAR(50) NOT NULL DEFAULT 'SUCCESSFUL_PASSED',
     next_scheduled_date DATE NOT NULL,
     remarks TEXT NULL,
     performed_at DATETIME NOT NULL,
@@ -523,7 +522,7 @@ CREATE TABLE maintenance_logs (
     CONSTRAINT fk_maintenance_logs_equipment FOREIGN KEY (equipment_id) 
         REFERENCES equipment (equipment_id) ON DELETE RESTRICT ON UPDATE CASCADE,
     CONSTRAINT fk_maintenance_logs_performer FOREIGN KEY (performed_by_user_id) 
-        REFERENCES users (user_id) ON DELETE RESTRICT ON UPDATE CASCADE,
+        REFERENCES users (user_id) ON DELETE SET NULL ON UPDATE CASCADE,
     INDEX idx_maint_equipment (equipment_id),
     INDEX idx_maint_performer (performed_by_user_id),
     INDEX idx_maint_type (maintenance_type),
@@ -980,10 +979,10 @@ INSERT INTO beds (room_id, bed_number, qr_code_identifier, bed_type, operational
 (4, 'BED-ISO-101A', 'QR-BED-ISO101A-M112', 'ISOLATION_NEGATIVE', 'VACANT_CLEAN');
 
 -- Sample Linen Assets
-INSERT INTO linen (rfid_tag_or_barcode, linen_type, assigned_bed_id, assigned_ward_id, lifecycle_wash_count, hygiene_state) VALUES
-('RFID-LN-883921', 'BEDSHEET_ICU', 1, 2, 14, 'IN_USE'),
-('RFID-LN-883922', 'BEDSHEET_ICU', 2, 2, 8, 'CLEAN_STERILIZED'),
-('RFID-LN-883923', 'SURGICAL_DRAPE', NULL, 1, 4, 'CLEAN_STERILIZED');
+INSERT INTO linen (linen_code, rfid_tag_or_barcode, linen_type, status, current_location, assigned_bed_id, assigned_ward_id, wash_cycle_count, lifecycle_wash_count, max_wash_cycles, max_recommended_wash_cycles, issue_date, damage_status, hygiene_state) VALUES
+('LN-ICU-001', 'RFID-LN-883921', 'BEDSHEET_ICU', 'IN_USE', 'ICU Bay 01 Bed A', 1, 2, 14, 14, 60, 60, '2026-10-18', 'NONE', 'IN_USE'),
+('LN-ICU-002', 'RFID-LN-883922', 'BEDSHEET_ICU', 'CLEAN', 'Central Linen Storage', 2, 2, 8, 8, 60, 60, '2026-10-18', 'NONE', 'CLEAN_STERILIZED'),
+('LN-OT-003', 'RFID-LN-883923', 'SURGICAL_DRAPE', 'CLEAN', 'Operating Theatre Complex', NULL, 1, 4, 4, 60, 60, '2026-10-18', 'NONE', 'CLEAN_STERILIZED');
 
 -- Sample Equipment Fleet
 INSERT INTO equipment (equipment_code, serial_number, name, category, current_ward_id, current_room_id, qr_code_identifier, operational_status, next_maintenance_due) VALUES

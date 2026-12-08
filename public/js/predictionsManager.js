@@ -67,7 +67,7 @@
       }
 
       if (!online) {
-        document.getElementById('ml-recs-list').innerHTML = '<div class="sh-empty">Start the Python FastAPI service (`uvicorn app:app --port 8000` inside `ml/`) to run live inference. Stored historical predictions remain visible below.</div>';
+        document.getElementById('ml-recs-list').innerHTML = '<div class="sh-empty">ML Prediction Engine is currently unreachable or warming up. Stored historical predictions remain visible below.</div>';
         return;
       }
 

@@ -10,8 +10,10 @@ class HospitalLinenManager {
     this.containerId = containerId;
     this.container = null;
 
-    // API Config
-    this.apiBaseUrl = window.location.port === '3000' ? '/api' : 'http://localhost:8080/api';
+    // API Config (use relative /api on Express gateway or any deployed origin)
+    this.apiBaseUrl = (window.location.protocol === 'file:' || ['5500', '5501', '5173', '4173'].includes(window.location.port))
+      ? 'http://localhost:8080/api'
+      : '/api';
     this.jwtTokenKey = 'sh_jwt_token';
     this.currentUserKey = 'sh_current_user';
     this.token = localStorage.getItem(this.jwtTokenKey) || '';

@@ -3,6 +3,7 @@
 
 const express = require('express');
 const http = require('http');
+const https = require('https');
 const path = require('path');
 const cors = require('cors');
 const { WebSocketServer } = require('ws');
@@ -12,23 +13,34 @@ const app = express();
 const server = http.createServer(app);
 const PORT = process.env.PORT || 3000;
 
+app.set('trust proxy', 1);
 app.use(cors());
 app.use(express.json());
 app.use(express.static(path.join(__dirname, '../public')));
 
-// Spring Boot Backend Proxy (forwards structure & auth endpoints)
-const BACKEND_URL = process.env.BACKEND_URL || 'http://127.0.0.1:8080';
+// Spring Boot Backend Proxy (supports both HTTP and HTTPS upstream BACKEND_URL)
+const BACKEND_URL = (process.env.BACKEND_URL || 'http://127.0.0.1:8080').replace(/\/+$/, '');
 function proxyToSpringBoot(req, res) {
   const targetUrl = new URL(req.originalUrl, BACKEND_URL);
-  const proxyReq = http.request(targetUrl, {
+  const transport = targetUrl.protocol === 'https:' ? https : http;
+  const forwardHeaders = {
+    ...req.headers,
+    host: targetUrl.host
+  };
+  delete forwardHeaders.connection;
+  delete forwardHeaders['content-length'];
+
+  const proxyReq = transport.request(targetUrl, {
     method: req.method,
-    headers: {
-      ...req.headers,
-      host: targetUrl.host
-    }
+    headers: forwardHeaders,
+    timeout: 30000
   }, (proxyRes) => {
     res.writeHead(proxyRes.statusCode, proxyRes.headers);
     proxyRes.pipe(res);
+  });
+
+  proxyReq.on('timeout', () => {
+    proxyReq.destroy(new Error('Upstream Spring Boot request timed out after 30s'));
   });
 
   proxyReq.on('error', (err) => {
@@ -44,13 +56,23 @@ function proxyToSpringBoot(req, res) {
   });
 
   if (['POST', 'PUT', 'PATCH'].includes(req.method) && req.body) {
-    const bodyStr = typeof req.body === 'object' ? JSON.stringify(req.body) : req.body;
+    const bodyStr = typeof req.body === 'object' ? JSON.stringify(req.body) : String(req.body);
     proxyReq.setHeader('Content-Type', 'application/json');
     proxyReq.setHeader('Content-Length', Buffer.byteLength(bodyStr));
     proxyReq.write(bodyStr);
   }
   proxyReq.end();
 }
+
+// Express Gateway container health check (independent of backend cold start)
+app.get(['/health', '/gateway-health'], (req, res) => {
+  res.status(200).json({
+    status: 'UP',
+    service: 'smart-hospital-express-gateway',
+    backendConfigured: Boolean(process.env.BACKEND_URL),
+    timestamp: new Date().toISOString()
+  });
+});
 
 // Intercept Spring Boot Structure, Linen, Equipment, Auth, QR, Cleaning, and Enterprise Module routes
 app.use([
@@ -215,10 +237,10 @@ app.get('*', (req, res) => {
   res.sendFile(path.join(__dirname, '../public/index.html'));
 });
 
-server.listen(PORT, () => {
+server.listen(PORT, '0.0.0.0', () => {
   console.log(`=======================================================`);
   console.log(`🏥 Smart Hospital Hygiene & Resource Intelligence Platform`);
-  console.log(`🌐 Live Server listening on: http://localhost:${PORT}`);
-  console.log(`📡 WebSocket stream active on: ws://localhost:${PORT}`);
+  console.log(`🌐 Express Gateway listening on port ${PORT} (proxy -> ${BACKEND_URL})`);
+  console.log(`📡 WebSocket telemetry stream active on port ${PORT}`);
   console.log(`=======================================================`);
 });

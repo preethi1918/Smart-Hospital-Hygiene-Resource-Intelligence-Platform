@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import os
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, List
@@ -10,6 +11,7 @@ import joblib
 import numpy as np
 import pandas as pd
 from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
 from data_pipeline import (
@@ -23,6 +25,14 @@ app = FastAPI(
     title="Smart Hospital Hygiene & Resource ML Engine",
     description="Scikit-learn predictive intelligence service for cleaning workload, ward hygiene risk, linen demand, inventory stockout, maintenance risk, and anomaly detection.",
     version="1.0.0",
+)
+
+cors_origins = [o.strip() for o in os.environ.get("CORS_ORIGINS", "*").split(",") if o.strip()]
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=cors_origins or ["*"],
+    allow_methods=["*"],
+    allow_headers=["*"],
 )
 
 MODEL_ARTIFACTS: Dict[str, Any] = {}

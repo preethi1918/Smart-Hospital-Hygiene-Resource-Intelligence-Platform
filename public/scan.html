@@ -18,6 +18,7 @@
   <link rel="stylesheet" href="css/linen.css">
   <link rel="stylesheet" href="css/qr.css">
   <link rel="stylesheet" href="css/scanner.css">
+  <link rel="stylesheet" href="css/layout.css">
 </head>
 <body>
   <div class="app-layout" style="display: flex; flex-direction: column; min-height: 100vh;">
@@ -93,6 +94,19 @@
           <p style="margin-top: 1rem; font-size: 0.95rem; color: #e2e8f0;">Initializing React QR Scanning Engine & Hardware Interfaces...</p>
         </div>
       </div>
+
+      <section class="sh-card" style="margin-top:1.5rem;" id="scan-history-addon">
+        <div class="sh-card-header">
+          <h3>🕒 Persisted QR Scan History Log</h3>
+          <button class="sh-btn sh-btn-secondary" id="btn-refresh-scan-log">↻ Refresh Scans</button>
+        </div>
+        <div class="sh-table-wrap">
+          <table class="sh-table">
+            <thead><tr><th>Time</th><th>QR Identifier</th><th>Type</th><th>Action</th><th>Status After</th><th>Staff</th></tr></thead>
+            <tbody id="qr-scans-addon-body"><tr><td colspan="6" class="sh-empty">Loading persisted scan logs...</td></tr></tbody>
+          </table>
+        </div>
+      </section>
     </main>
   </div>
 
@@ -111,7 +125,34 @@
   </script>
 
   <!-- Client QR Library & React Scanner Component -->
+  <script src="js/layout.js"></script>
   <script src="js/qrcode.js"></script>
   <script src="js/reactScannerApp.js"></script>
+  <script>
+    async function loadRecentQrScans() {
+      const tbody = document.getElementById('qr-scans-addon-body');
+      const tok = window.SH && window.SH.getToken();
+      if (!tbody || !tok) { setTimeout(loadRecentQrScans, 700); return; }
+      try {
+        const res = await window.SH.apiFetch('/api/qr/scans');
+        const rows = (res.data || []).slice(0, 15);
+        tbody.innerHTML = rows.length ? rows.map(s => `
+          <tr>
+            <td>${window.SH.formatDateTime(s.scannedAt)}</td>
+            <td style="font-family:'JetBrains Mono',monospace;color:#38bdf8;">${window.SH.escapeHtml(s.qrCodeIdentifier)}</td>
+            <td><span class="sh-badge sh-badge-info">${window.SH.escapeHtml(s.resourceType)}</span></td>
+            <td>${window.SH.escapeHtml(s.actionPerformed)}</td>
+            <td><span class="${window.SH.badgeClassFor(s.statusAfterScan)}">${window.SH.escapeHtml(s.statusAfterScan || '—')}</span></td>
+            <td>${window.SH.escapeHtml(s.scannedByName || 'Clinical Staff')}</td>
+          </tr>
+        `).join('') : '<tr><td colspan="6" class="sh-empty">No QR scans logged yet.</td></tr>';
+      } catch (_) {}
+    }
+    document.addEventListener('DOMContentLoaded', () => {
+      const btn = document.getElementById('btn-refresh-scan-log');
+      if (btn) btn.addEventListener('click', loadRecentQrScans);
+      setTimeout(loadRecentQrScans, 800);
+    });
+  </script>
 </body>
 </html>

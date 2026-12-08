@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Hygiene & Multi-Domain Analytics | Smart Hospital</title>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="css/layout.css">
+</head>
+<body>
+  <div class="app-layout" style="display:flex;flex-direction:column;min-height:100vh;">
+    <main class="main-wrapper" style="max-width:1540px;margin:0 auto;width:100%;padding:1.5rem 1.8rem;flex:1;">
+      <div class="sh-page-header">
+        <div class="sh-page-title">
+          <h2>📈 Ward Hygiene & Multi-Domain Operational Analytics</h2>
+          <p>Ward Hygiene Comparisons, Historical Score Trends & All 8 Live Analytics Domains</p>
+        </div>
+        <div style="display:flex;gap:0.6rem;flex-wrap:wrap;align-items:center;">
+          <select class="sh-select" id="an-ward"><option value="">All Wards</option></select>
+          <input class="sh-input" type="date" id="an-start">
+          <input class="sh-input" type="date" id="an-end">
+          <button class="sh-btn sh-btn-secondary" id="btn-an-apply">Apply Filter</button>
+          <button class="sh-btn sh-btn-primary" id="btn-hyg-snapshot">📸 Snapshot Ward Hygiene</button>
+        </div>
+      </div>
+
+      <div class="sh-card">
+        <div class="sh-card-header">
+          <h3>Ward-Wise Hygiene Intelligence Comparison</h3>
+          <span class="sh-badge sh-badge-info">Live DB Calculation</span>
+        </div>
+        <div class="sh-table-wrap">
+          <table class="sh-table">
+            <thead>
+              <tr><th>Ward</th><th>Type</th><th>Score / Target</th><th>Cleaning %</th><th>Pending Tasks</th><th>Violations</th><th>Linen %</th><th>Equip %</th><th>Ready Rooms</th></tr>
+            </thead>
+            <tbody id="ward-hyg-body"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="sh-grid-2">
+        <div class="sh-card">
+          <div class="sh-card-header"><h3>Historical Hygiene Trend</h3></div>
+          <canvas id="hygiene-trend-canvas" width="520" height="220" style="width:100%;height:220px;"></canvas>
+        </div>
+        <div class="sh-card">
+          <div class="sh-card-header"><h3>Biomedical Waste Generation (kg)</h3></div>
+          <canvas id="waste-bar-canvas" width="520" height="220" style="width:100%;height:220px;"></canvas>
+        </div>
+      </div>
+
+      <div class="sh-kpi-grid" id="analytics-domain-cards"></div>
+
+      <div class="sh-card">
+        <div class="sh-card-header"><h3>Staff Productivity Breakdown</h3></div>
+        <div class="sh-table-wrap">
+          <table class="sh-table">
+            <thead><tr><th>Staff Name</th><th>Role</th><th>Completed Tasks (Period)</th><th>Active Tasks</th></tr></thead>
+            <tbody id="an-staff-body"></tbody>
+          </table>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <script src="js/layout.js"></script>
+  <script src="js/analyticsManager.js"></script>
+</body>
+</html>

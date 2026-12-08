@@ -16,6 +16,7 @@
   <link rel="stylesheet" href="css/style.css">
   <link rel="stylesheet" href="css/structure.css">
   <link rel="stylesheet" href="css/cleaning.css">
+  <link rel="stylesheet" href="css/layout.css">
 </head>
 <body>
   <div class="app-layout" style="display: flex; flex-direction: column; min-height: 100vh;">
@@ -88,6 +89,7 @@
       <div id="cleaning-management-container">
         <!-- Injected dynamically by HospitalCleaningManager -->
       </div>
+      <div id="cleaning-enterprise-extensions" style="margin-top:1.5rem;"></div>
     </main>
 
     <!-- Floating Toast Container -->
@@ -95,7 +97,9 @@
   </div>
 
   <!-- JavaScript Modules -->
+  <script src="js/layout.js"></script>
   <script src="js/cleaningManager.js"></script>
+  <script src="js/cleaningEnterpriseAddon.js"></script>
   <script>
     document.addEventListener('DOMContentLoaded', () => {
       window.cleaningManager = new HospitalCleaningManager('cleaning-management-container');

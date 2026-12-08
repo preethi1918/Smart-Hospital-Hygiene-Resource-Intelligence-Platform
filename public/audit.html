@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Digital Audit Trail | Smart Hospital</title>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="css/layout.css">
+</head>
+<body>
+  <div class="app-layout" style="display:flex;flex-direction:column;min-height:100vh;">
+    <main class="main-wrapper" style="max-width:1540px;margin:0 auto;width:100%;padding:1.5rem 1.8rem;flex:1;">
+      <div class="sh-page-header">
+        <div class="sh-page-title">
+          <h2>📜 Immutable Digital Compliance Audit Trail</h2>
+          <p>Append-Only Regulatory Ledger • Read-Only Governance • Full Actor, Entity & State Change Traceability</p>
+        </div>
+        <span class="sh-badge sh-badge-ok">PROTECTED APPEND-ONLY LEDGER</span>
+      </div>
+
+      <div class="sh-kpi-grid" id="audit-kpis"></div>
+
+      <div class="sh-card">
+        <div class="sh-toolbar">
+          <input class="sh-input" id="au-search" placeholder="Search actor, description, entity ID..." style="min-width:240px;">
+          <select class="sh-select" id="au-entity">
+            <option value="">All Entity Types</option>
+            <option value="USER">USER</option>
+            <option value="ROOM">ROOM</option>
+            <option value="LINEN">LINEN</option>
+            <option value="EQUIPMENT">EQUIPMENT</option>
+            <option value="MAINTENANCE_REQUEST">MAINTENANCE_REQUEST</option>
+            <option value="INVENTORY">INVENTORY</option>
+            <option value="WASTE_LOG">WASTE_LOG</option>
+            <option value="TASK">TASK</option>
+            <option value="SYSTEM_ALERT">SYSTEM_ALERT</option>
+            <option value="ML_PREDICTION">ML_PREDICTION</option>
+            <option value="HOSPITAL_SETTING">HOSPITAL_SETTING</option>
+          </select>
+          <input class="sh-input" type="date" id="au-start">
+          <input class="sh-input" type="date" id="au-end">
+          <button class="sh-btn sh-btn-primary" id="btn-au-search">Search Logs</button>
+        </div>
+        <div class="sh-table-wrap">
+          <table class="sh-table">
+            <thead>
+              <tr><th>Timestamp</th><th>Actor</th><th>Action</th><th>Entity</th><th>Description</th><th>State Change (Old → New)</th></tr>
+            </thead>
+            <tbody id="audit-body"></tbody>
+          </table>
+        </div>
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-top:1rem;">
+          <div id="audit-page-info" style="font-size:0.82rem;color:#94a3b8;"></div>
+          <div style="display:flex;gap:0.5rem;">
+            <button class="sh-btn sh-btn-secondary" id="btn-au-prev">← Previous</button>
+            <button class="sh-btn sh-btn-secondary" id="btn-au-next">Next →</button>
+          </div>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <script src="js/layout.js"></script>
+  <script src="js/auditManager.js"></script>
+</body>
+</html>

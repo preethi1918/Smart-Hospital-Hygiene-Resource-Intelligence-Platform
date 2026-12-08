@@ -18,6 +18,7 @@
   <link rel="stylesheet" href="css/structure.css">
   <link rel="stylesheet" href="css/linen.css">
   <link rel="stylesheet" href="css/qr.css">
+  <link rel="stylesheet" href="css/layout.css">
 </head>
 <body>
   <div class="app-layout">
@@ -167,6 +168,25 @@
 
     <!-- Main Content Container -->
     <main class="main-wrapper" id="main-content">
+      <!-- Real Database Executive Dashboard Summary (Module 12) -->
+      <section class="sh-card" id="live-db-dashboard-panel" style="margin-bottom:1.25rem;">
+        <div class="sh-card-header">
+          <div>
+            <h3>📊 Live Hospital Intelligence Summary (Database Verified)</h3>
+            <small style="color:#94a3b8;">Aggregated directly from Spring Boot MySQL/H2 records across wards, rooms, linen, equipment, maintenance, inventory, waste &amp; tasks</small>
+          </div>
+          <div style="display:flex;gap:0.5rem;flex-wrap:wrap;align-items:center;">
+            <select class="sh-select" id="dash-ward-filter"><option value="">All Hospital Wards</option></select>
+            <input class="sh-input" type="date" id="dash-start-date">
+            <input class="sh-input" type="date" id="dash-end-date">
+            <button class="sh-btn sh-btn-primary" id="btn-dash-apply">Filter</button>
+            <a href="/predictions" class="sh-btn sh-btn-secondary" style="text-decoration:none;">🧠 AI Predictions</a>
+          </div>
+        </div>
+        <div class="sh-kpi-grid" id="live-db-kpi-grid"></div>
+        <div id="live-db-ward-bars"></div>
+      </section>
+
       <!-- High-Level KPI Summary Deck -->
       <section class="kpi-grid" aria-label="Key Hospital Intelligence Metrics">
         <!-- 1. Overall Hygiene Index -->
@@ -619,6 +639,7 @@
   </div>
 
   <!-- Client JavaScript Modules -->
+  <script src="js/layout.js"></script>
   <script src="js/floorMap.js"></script>
   <script src="js/hygieneMonitor.js"></script>
   <script src="js/resourceMonitor.js"></script>
@@ -630,5 +651,6 @@
   <script src="js/qrcode.js"></script>
   <script src="js/qrManager.js"></script>
   <script src="js/app.js"></script>
+  <script src="js/liveDashboardWidget.js"></script>
 </body>
 </html>

@@ -52,8 +52,15 @@ function proxyToSpringBoot(req, res) {
   proxyReq.end();
 }
 
-// Intercept Spring Boot Structure, Linen, Equipment, Auth, QR, and Cleaning routes
-app.use(['/api/hospitals*', '/api/buildings*', '/api/floors*', '/api/wards*', '/api/rooms*', '/api/beds*', '/api/linen*', '/api/equipment*', '/api/auth*', '/api/qr*', '/api/cleaning*'], (req, res) => {
+// Intercept Spring Boot Structure, Linen, Equipment, Auth, QR, Cleaning, and Enterprise Module routes
+app.use([
+  '/api/hospitals*', '/api/buildings*', '/api/floors*', '/api/wards*', '/api/rooms*', '/api/beds*',
+  '/api/linen*', '/api/equipment*', '/api/auth*', '/api/qr*', '/api/cleaning*',
+  '/api/maintenance*', '/api/inventory*', '/api/waste*', '/api/tasks*', '/api/staff*',
+  '/api/readiness*', '/api/ward-hygiene*', '/api/dashboard*', '/api/system-alerts*',
+  '/api/audit*', '/api/analytics*', '/api/predictions*', '/api/settings*', '/api/operations*',
+  '/api/health*'
+], (req, res) => {
   proxyToSpringBoot(req, res);
 });
 
@@ -171,17 +178,36 @@ app.post('/api/actions/reset', (req, res) => {
   res.json({ success: true, message: 'All hospital zones and simulation data reset to optimal baseline.' });
 });
 
-// Route aliases for Mobile & React QR Scanner, Cleaning, and Equipment Management
-app.use('/cleaning', (req, res) => {
-  res.sendFile(path.join(__dirname, '../public/cleaning.html'));
-});
+// Clean HTML routes for all 20 platform modules
+const htmlRoutes = {
+  '/login': 'login.html',
+  '/structure': 'structure.html',
+  '/hospitals': 'structure.html',
+  '/wards': 'structure.html',
+  '/rooms': 'structure.html',
+  '/beds': 'structure.html',
+  '/linen': 'linen.html',
+  '/cleaning': 'cleaning.html',
+  '/qr': 'qr.html',
+  '/scanner': 'scan.html',
+  '/scan': 'scan.html',
+  '/equipment': 'equipment.html',
+  '/maintenance': 'maintenance.html',
+  '/inventory': 'inventory.html',
+  '/waste': 'waste.html',
+  '/staff': 'staff.html',
+  '/readiness': 'readiness.html',
+  '/analytics': 'analytics.html',
+  '/alerts': 'alerts.html',
+  '/audit': 'audit.html',
+  '/predictions': 'predictions.html',
+  '/settings': 'settings.html'
+};
 
-app.use(['/equipment', '/equipment.html'], (req, res) => {
-  res.sendFile(path.join(__dirname, '../public/equipment.html'));
-});
-
-app.get(['/scanner', '/scan'], (req, res) => {
-  res.sendFile(path.join(__dirname, '../public/scan.html'));
+Object.entries(htmlRoutes).forEach(([route, file]) => {
+  app.get([route, route + '.html'], (req, res) => {
+    res.sendFile(path.join(__dirname, '../public', file));
+  });
 });
 
 // Fallback to index.html

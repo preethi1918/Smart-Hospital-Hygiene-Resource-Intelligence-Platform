@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Room Readiness Intelligence | Smart Hospital</title>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="css/layout.css">
+</head>
+<body>
+  <div class="app-layout" style="display:flex;flex-direction:column;min-height:100vh;">
+    <main class="main-wrapper" style="max-width:1540px;margin:0 auto;width:100%;padding:1.5rem 1.8rem;flex:1;">
+      <div class="sh-page-header">
+        <div class="sh-page-title">
+          <h2>✅ Room Readiness Intelligence & Admission Clearance</h2>
+          <p>Enforces Cleaning Verification, Hygiene Pass, Clean Linen, Equipment Availability & Waste Clearance before READY_FOR_USE</p>
+        </div>
+        <div style="display:flex;gap:0.6rem;align-items:center;">
+          <select class="sh-select" id="readiness-ward-filter"><option value="">All Wards</option></select>
+          <button class="sh-btn sh-btn-secondary" id="btn-readiness-refresh">↻ Re-evaluate All</button>
+        </div>
+      </div>
+
+      <div class="sh-kpi-grid" id="readiness-kpis"></div>
+
+      <div class="sh-tabs">
+        <button class="sh-tab-btn active" data-tab="matrix">Room Readiness Matrix</button>
+        <button class="sh-tab-btn" data-tab="history">Certification History</button>
+      </div>
+
+      <div id="tab-matrix" class="sh-card">
+        <div class="sh-table-wrap">
+          <table class="sh-table">
+            <thead>
+              <tr><th>Room / QR</th><th>Ward & Type</th><th>Status</th><th>Score</th><th>5-Pillar Check (Clean / Hyg / Linen / Equip / Waste)</th><th>Missing Requirements</th><th>Action</th></tr>
+            </thead>
+            <tbody id="readiness-body"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div id="tab-history" class="sh-card" style="display:none;">
+        <div class="sh-table-wrap">
+          <table class="sh-table">
+            <thead>
+              <tr><th>Timestamp</th><th>Room</th><th>Ward</th><th>Status</th><th>Score</th><th>Evaluated By</th><th>Diagnostics</th></tr>
+            </thead>
+            <tbody id="readiness-history-body"></tbody>
+          </table>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <script src="js/layout.js"></script>
+  <script src="js/readinessManager.js"></script>
+</body>
+</html>

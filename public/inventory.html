@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Consumable Inventory Management | Smart Hospital</title>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="css/layout.css">
+</head>
+<body>
+  <div class="app-layout" style="display:flex;flex-direction:column;min-height:100vh;">
+    <main class="main-wrapper" style="max-width:1540px;margin:0 auto;width:100%;padding:1.5rem 1.8rem;flex:1;">
+      <div class="sh-page-header">
+        <div class="sh-page-title">
+          <h2>📦 Consumable Inventory & Supply Chain Control</h2>
+          <p>Stock-In / Stock-Out Operations, Minimum Thresholds, Expiry Monitoring, Suppliers & Ledger History</p>
+        </div>
+        <button class="sh-btn sh-btn-primary" id="btn-open-inv-create">+ Register New SKU</button>
+      </div>
+
+      <div class="sh-kpi-grid" id="inv-kpis"></div>
+
+      <div class="sh-tabs">
+        <button class="sh-tab-btn active" data-tab="stock">Stock Catalog</button>
+        <button class="sh-tab-btn" data-tab="expiring">Expiry Monitor (&le; 45 Days)</button>
+        <button class="sh-tab-btn" data-tab="transactions">Transaction History</button>
+      </div>
+
+      <div id="tab-stock" class="sh-card">
+        <div class="sh-toolbar">
+          <input class="sh-input" id="inv-search" placeholder="Search SKU, name, supplier, batch..." style="min-width:250px;">
+          <select class="sh-select" id="inv-status-filter">
+            <option value="">All Stock Statuses</option>
+            <option value="ADEQUATE">ADEQUATE</option>
+            <option value="LOW_STOCK">LOW_STOCK</option>
+            <option value="CRITICAL_DEPLETED">CRITICAL_DEPLETED</option>
+            <option value="REORDER_PLACED">REORDER_PLACED</option>
+          </select>
+          <button class="sh-btn sh-btn-secondary" id="btn-inv-refresh">↻ Refresh</button>
+        </div>
+        <div class="sh-table-wrap">
+          <table class="sh-table">
+            <thead>
+              <tr><th>SKU</th><th>Item & Batch</th><th>Category</th><th>Location</th><th>Stock / Min</th><th>Expiry</th><th>Supplier</th><th>Status</th><th>Operations</th></tr>
+            </thead>
+            <tbody id="inv-items-body"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div id="tab-expiring" class="sh-card" style="display:none;">
+        <div class="sh-card-header"><h3>Batch Expiry Watchlist</h3></div>
+        <div class="sh-table-wrap">
+          <table class="sh-table">
+            <thead>
+              <tr><th>SKU</th><th>Item</th><th>Batch</th><th>Current Stock</th><th>Expiry Date</th><th>Supplier Contact</th><th>Alert State</th></tr>
+            </thead>
+            <tbody id="inv-expiring-body"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div id="tab-transactions" class="sh-card" style="display:none;">
+        <div class="sh-card-header"><h3>Immutable Inventory Movement Ledger</h3></div>
+        <div class="sh-table-wrap">
+          <table class="sh-table">
+            <thead>
+              <tr><th>Timestamp</th><th>SKU</th><th>Type</th><th>Delta</th><th>Before → After</th><th>Reference</th><th>Performed By</th><th>Notes</th></tr>
+            </thead>
+            <tbody id="inv-tx-body"></tbody>
+          </table>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <div id="inv-create-modal" class="sh-modal-backdrop" style="display:none;">
+    <div class="sh-modal">
+      <h3 style="margin-top:0;color:#f8fafc;">Register Consumable SKU</h3>
+      <form id="inv-create-form">
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:0.75rem;">
+          <div class="sh-form-group"><label>Item Code *</label><input class="sh-input" id="inv-code" required placeholder="INV-DIS-100"></div>
+          <div class="sh-form-group">
+            <label>Category *</label>
+            <select class="sh-select" id="inv-cat">
+              <option value="HAND_HYGIENE">HAND_HYGIENE</option>
+              <option value="SURFACE_DISINFECTANT">SURFACE_DISINFECTANT</option>
+              <option value="PPE_KIT">PPE_KIT</option>
+              <option value="N95_RESPIRATOR">N95_RESPIRATOR</option>
+              <option value="NITRILE_GLOVES">NITRILE_GLOVES</option>
+              <option value="BIOHAZARD_LINER">BIOHAZARD_LINER</option>
+              <option value="CLEANING_CHEMICAL">CLEANING_CHEMICAL</option>
+              <option value="STERILIZATION_WRAP">STERILIZATION_WRAP</option>
+            </select>
+          </div>
+        </div>
+        <div class="sh-form-group"><label>Item Name *</label><input class="sh-input" id="inv-name" required placeholder="Quaternary Ammonium Disinfectant 5L"></div>
+        <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:0.75rem;">
+          <div class="sh-form-group"><label>Initial Stock *</label><input class="sh-input" type="number" min="0" id="inv-stock" value="100" required></div>
+          <div class="sh-form-group"><label>Min Threshold *</label><input class="sh-input" type="number" min="0" id="inv-min" value="25" required></div>
+          <div class="sh-form-group"><label>Unit *</label><input class="sh-input" id="inv-uom" value="Liters" required></div>
+        </div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:0.75rem;">
+          <div class="sh-form-group"><label>Supplier Name</label><input class="sh-input" id="inv-supplier" placeholder="SterilMed Pharma"></div>
+          <div class="sh-form-group"><label>Supplier Contact</label><input class="sh-input" id="inv-contact" placeholder="+91-44-2240-9001"></div>
+        </div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:0.75rem;">
+          <div class="sh-form-group"><label>Batch Number</label><input class="sh-input" id="inv-batch" placeholder="BATCH-2601"></div>
+          <div class="sh-form-group"><label>Expiry Date</label><input class="sh-input" type="date" id="inv-expiry"></div>
+        </div>
+        <div style="display:flex;justify-content:flex-end;gap:0.6rem;margin-top:0.8rem;">
+          <button type="button" class="sh-btn sh-btn-secondary" id="btn-close-inv-modal">Cancel</button>
+          <button type="submit" class="sh-btn sh-btn-primary">Register SKU</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div id="inv-move-modal" class="sh-modal-backdrop" style="display:none;">
+    <div class="sh-modal">
+      <h3 id="inv-move-title" style="margin-top:0;color:#f8fafc;">Stock Movement</h3>
+      <form id="inv-move-form">
+        <input type="hidden" id="move-item-id">
+        <input type="hidden" id="move-mode">
+        <div class="sh-form-group"><label>Quantity *</label><input class="sh-input" type="number" min="1" id="move-qty" required value="10"></div>
+        <div class="sh-form-group"><label>PO / Issue Reference</label><input class="sh-input" id="move-ref" placeholder="PO-2026-884 / REQ-ICU"></div>
+        <div class="sh-form-group"><label>Notes</label><textarea class="sh-textarea" id="move-notes" rows="2"></textarea></div>
+        <div style="display:flex;justify-content:flex-end;gap:0.6rem;">
+          <button type="button" class="sh-btn sh-btn-secondary" id="btn-close-move-modal">Cancel</button>
+          <button type="submit" class="sh-btn sh-btn-primary">Confirm Movement</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script src="js/layout.js"></script>
+  <script src="js/inventoryManager.js"></script>
+</body>
+</html>

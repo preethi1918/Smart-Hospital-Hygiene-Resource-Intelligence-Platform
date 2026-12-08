@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Smart Alerts Center | Smart Hospital</title>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="css/layout.css">
+</head>
+<body>
+  <div class="app-layout" style="display:flex;flex-direction:column;min-height:100vh;">
+    <main class="main-wrapper" style="max-width:1540px;margin:0 auto;width:100%;padding:1.5rem 1.8rem;flex:1;">
+      <div class="sh-page-header">
+        <div class="sh-page-title">
+          <h2>🚨 Smart Operational Alert Center</h2>
+          <p>Real-Time Exception Detection Across Missed Cleaning, Low/Expiring Stock, Linen Shortages, Equipment & Hygiene Deterioration</p>
+        </div>
+        <button class="sh-btn sh-btn-primary" id="btn-eval-alerts">⚡ Evaluate All Operational Rules</button>
+      </div>
+
+      <div class="sh-kpi-grid" id="alert-kpis"></div>
+
+      <div class="sh-card">
+        <div class="sh-toolbar">
+          <select class="sh-select" id="al-status">
+            <option value="">All Statuses</option>
+            <option value="ACTIVE">ACTIVE</option>
+            <option value="ACKNOWLEDGED">ACKNOWLEDGED</option>
+            <option value="RESOLVED">RESOLVED</option>
+          </select>
+          <select class="sh-select" id="al-severity">
+            <option value="">All Severities</option>
+            <option value="CRITICAL">CRITICAL</option>
+            <option value="WARNING">WARNING</option>
+            <option value="INFO">INFO</option>
+          </select>
+          <select class="sh-select" id="al-type">
+            <option value="">All 9 Rule Types</option>
+            <option value="MISSED_CLEANING">MISSED_CLEANING</option>
+            <option value="LOW_INVENTORY">LOW_INVENTORY</option>
+            <option value="EXPIRING_INVENTORY">EXPIRING_INVENTORY</option>
+            <option value="LINEN_SHORTAGE">LINEN_SHORTAGE</option>
+            <option value="EQUIPMENT_MALFUNCTION">EQUIPMENT_MALFUNCTION</option>
+            <option value="PENDING_MAINTENANCE">PENDING_MAINTENANCE</option>
+            <option value="OVERDUE_TASK">OVERDUE_TASK</option>
+            <option value="ROOM_READINESS_FAILURE">ROOM_READINESS_FAILURE</option>
+            <option value="HYGIENE_DETERIORATION">HYGIENE_DETERIORATION</option>
+          </select>
+          <button class="sh-btn sh-btn-secondary" id="btn-al-refresh">↻ Refresh</button>
+        </div>
+        <div class="sh-table-wrap">
+          <table class="sh-table">
+            <thead>
+              <tr><th>Code</th><th>Type</th><th>Severity</th><th>Alert Details</th><th>Ward / Asset</th><th>Status & Ack</th><th>Timestamp</th><th>Actions</th></tr>
+            </thead>
+            <tbody id="alerts-body"></tbody>
+          </table>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <script src="js/layout.js"></script>
+  <script src="js/systemAlertsManager.js"></script>
+</body>
+</html>

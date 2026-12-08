@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Clinical Sign In | Smart Hospital Hygiene & Resource Platform</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="css/layout.css">
+  <style>
+    .login-shell {
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 2rem 1rem;
+      background: radial-gradient(circle at top right, rgba(6, 182, 212, 0.14), transparent 45%),
+                  radial-gradient(circle at bottom left, rgba(37, 99, 235, 0.14), transparent 45%), #070b14;
+    }
+    .login-card {
+      width: 100%;
+      max-width: 470px;
+      background: rgba(15, 23, 42, 0.84);
+      border: 1px solid rgba(56, 189, 248, 0.28);
+      border-radius: 18px;
+      padding: 2rem;
+      backdrop-filter: blur(18px);
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.6);
+    }
+    .quick-role-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(125px, 1fr));
+      gap: 0.45rem;
+      margin-top: 0.6rem;
+    }
+  </style>
+</head>
+<body>
+  <div class="login-shell">
+    <div class="login-card">
+      <div style="display:flex;align-items:center;gap:0.85rem;margin-bottom:1.4rem;">
+        <div class="sh-sidebar-logo" style="width:44px;height:44px;font-size:1.1rem;">SH</div>
+        <div>
+          <h1 style="margin:0;font-size:1.2rem;color:#f8fafc;">Smart Hospital Platform</h1>
+          <p style="margin:0.15rem 0 0;font-size:0.8rem;color:#38bdf8;">JWT Authenticated Clinical Access</p>
+        </div>
+      </div>
+
+      <div id="login-alert" style="display:none;margin-bottom:1rem;padding:0.75rem;border-radius:8px;font-size:0.82rem;"></div>
+
+      <form id="login-form">
+        <div class="sh-form-group">
+          <label for="email">Staff Email</label>
+          <input class="sh-input" type="email" id="email" required placeholder="admin@hospital.com" autocomplete="username">
+        </div>
+        <div class="sh-form-group">
+          <label for="password">Password</label>
+          <input class="sh-input" type="password" id="password" required placeholder="••••••••" autocomplete="current-password">
+        </div>
+        <button class="sh-btn sh-btn-primary" type="submit" id="btn-submit-login" style="width:100%;padding:0.72rem;font-size:0.9rem;">
+          Sign In to Platform
+        </button>
+      </form>
+
+      <div style="margin-top:1.4rem;padding-top:1.1rem;border-top:1px solid rgba(148,163,184,0.16);">
+        <div style="font-size:0.74rem;font-weight:700;color:#94a3b8;text-transform:uppercase;letter-spacing:0.06em;">
+          Role Quick-Sign-In (Seeded Credentials)
+        </div>
+        <div class="quick-role-grid">
+          <button type="button" class="sh-btn sh-btn-secondary quick-role-btn" data-email="admin@hospital.com" data-pass="Admin@123456">Admin</button>
+          <button type="button" class="sh-btn sh-btn-secondary quick-role-btn" data-email="manager@hospital.com" data-pass="Manager@123456">Manager</button>
+          <button type="button" class="sh-btn sh-btn-secondary quick-role-btn" data-email="supervisor@hospital.com" data-pass="Supervisor@123456">Supervisor</button>
+          <button type="button" class="sh-btn sh-btn-secondary quick-role-btn" data-email="cleaner@hospital.com" data-pass="Cleaner@123456">Cleaner</button>
+          <button type="button" class="sh-btn sh-btn-secondary quick-role-btn" data-email="maintenance@hospital.com" data-pass="Maint@123456">Maintenance</button>
+          <button type="button" class="sh-btn sh-btn-secondary quick-role-btn" data-email="store@hospital.com" data-pass="Store@123456">Store Mgr</button>
+          <button type="button" class="sh-btn sh-btn-secondary quick-role-btn" data-email="auditor@hospital.com" data-pass="Auditor@123456">Auditor</button>
+        </div>
+      </div>
+
+      <div style="margin-top:1.1rem;text-align:center;">
+        <a href="/" style="color:#94a3b8;font-size:0.8rem;text-decoration:none;">← Return to Smart Dashboard</a>
+      </div>
+    </div>
+  </div>
+
+  <script src="js/layout.js"></script>
+  <script>
+    const alertBox = document.getElementById('login-alert');
+    function showAlert(msg, ok) {
+      alertBox.style.display = 'block';
+      alertBox.style.background = ok ? 'rgba(16,185,129,0.18)' : 'rgba(239,68,68,0.18)';
+      alertBox.style.border = ok ? '1px solid rgba(16,185,129,0.4)' : '1px solid rgba(239,68,68,0.4)';
+      alertBox.style.color = ok ? '#34d399' : '#fca5a5';
+      alertBox.textContent = msg;
+    }
+
+    async function performLogin(email, password) {
+      const btn = document.getElementById('btn-submit-login');
+      btn.disabled = true;
+      btn.textContent = 'Authenticating...';
+      try {
+        const res = await fetch('/api/auth/login', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ email, password })
+        });
+        const json = await res.json();
+        if (!res.ok || !json.success || !json.data?.token) {
+          throw new Error(json.message || 'Invalid email or password');
+        }
+        window.SH.setSession(json.data);
+        showAlert('Authenticated as ' + json.data.firstName + ' (' + json.data.roleCode + '). Redirecting...', true);
+        const nextUrl = new URLSearchParams(window.location.search).get('next') || '/';
+        setTimeout(() => { window.location.href = nextUrl; }, 450);
+      } catch (err) {
+        showAlert(err.message, false);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'Sign In to Platform';
+      }
+    }
+
+    document.getElementById('login-form').addEventListener('submit', (e) => {
+      e.preventDefault();
+      performLogin(document.getElementById('email').value.trim(), document.getElementById('password').value);
+    });
+
+    document.querySelectorAll('.quick-role-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.getElementById('email').value = btn.dataset.email;
+        document.getElementById('password').value = btn.dataset.pass;
+        performLogin(btn.dataset.email, btn.dataset.pass);
+      });
+    });
+  </script>
+</body>
+</html>

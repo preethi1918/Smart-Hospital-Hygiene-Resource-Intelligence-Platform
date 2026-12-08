@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>AI/ML Predictive Intelligence | Smart Hospital</title>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="css/layout.css">
+</head>
+<body>
+  <div class="app-layout" style="display:flex;flex-direction:column;min-height:100vh;">
+    <main class="main-wrapper" style="max-width:1540px;margin:0 auto;width:100%;padding:1.5rem 1.8rem;flex:1;">
+      <div class="sh-page-header">
+        <div class="sh-page-title">
+          <h2>🧠 AI/ML Predictive Resource & Hygiene Intelligence</h2>
+          <p>Python FastAPI + Scikit-learn Ensemble: Workload, Deterioration Risk, Linen Demand, Inventory Stockouts, Equipment Failures & Anomalies</p>
+        </div>
+        <div style="display:flex;gap:0.6rem;flex-wrap:wrap;align-items:center;">
+          <span id="ml-status-badge" class="sh-badge sh-badge-muted">CHECKING ML ENGINE...</span>
+          <button class="sh-btn sh-btn-secondary" id="btn-ml-retrain">🔄 Retrain Models</button>
+          <button class="sh-btn sh-btn-primary" id="btn-ml-predict">⚡ Run Live Scikit-learn Inference</button>
+        </div>
+      </div>
+
+      <div id="ml-warning-banner" class="sh-card" style="display:none;border-color:#f59e0b;background:rgba(245,158,11,0.12);"></div>
+
+      <div class="sh-card">
+        <div class="sh-card-header"><h3>Evaluated Model Performance (Held-Out Test Metrics)</h3></div>
+        <div class="sh-kpi-grid" id="ml-metrics-grid"></div>
+      </div>
+
+      <div class="sh-grid-2">
+        <div class="sh-card">
+          <div class="sh-card-header"><h3>1. Optimization Recommendations</h3></div>
+          <div id="ml-recs-list"></div>
+        </div>
+        <div class="sh-card">
+          <div class="sh-card-header"><h3>2. Linen Demand (48h) & Consumption Anomaly Monitor</h3></div>
+          <div id="ml-linen-anomaly-box"></div>
+        </div>
+      </div>
+
+      <div class="sh-grid-2">
+        <div class="sh-card">
+          <div class="sh-card-header"><h3>3. Cleaning Workload & Hygiene Deterioration Risk</h3></div>
+          <div class="sh-table-wrap">
+            <table class="sh-table">
+              <thead><tr><th>Ward</th><th>24h Tasks Forecast</th><th>Hygiene Risk</th><th>Explanation</th></tr></thead>
+              <tbody id="ml-ward-body"></tbody>
+            </table>
+          </div>
+        </div>
+        <div class="sh-card">
+          <div class="sh-card-header"><h3>4. Equipment Maintenance & Recurrence Risk</h3></div>
+          <div class="sh-table-wrap">
+            <table class="sh-table">
+              <thead><tr><th>Equipment</th><th>Failure Prob</th><th>Tier</th><th>Recurring?</th><th>Explanation</th></tr></thead>
+              <tbody id="ml-equip-body"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <div class="sh-card">
+        <div class="sh-card-header"><h3>5. Consumable Inventory Stockout Forecast</h3></div>
+        <div class="sh-table-wrap">
+          <table class="sh-table">
+            <thead><tr><th>SKU</th><th>Current Stock</th><th>Est. Daily Usage</th><th>Days Until Stockout</th><th>Recommended Reorder</th><th>Urgency</th></tr></thead>
+            <tbody id="ml-inv-body"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="sh-card">
+        <div class="sh-card-header"><h3>Persisted Prediction Audit History (ml_predictions)</h3></div>
+        <div class="sh-table-wrap">
+          <table class="sh-table">
+            <thead><tr><th>Timestamp</th><th>Type</th><th>Target</th><th>Model</th><th>Result</th><th>Confidence</th><th>Explanation</th></tr></thead>
+            <tbody id="ml-history-body"></tbody>
+          </table>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <script src="js/layout.js"></script>
+  <script src="js/predictionsManager.js"></script>
+</body>
+</html>

@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Staff & Task Management | Smart Hospital</title>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="css/layout.css">
+</head>
+<body>
+  <div class="app-layout" style="display:flex;flex-direction:column;min-height:100vh;">
+    <main class="main-wrapper" style="max-width:1540px;margin:0 auto;width:100%;padding:1.5rem 1.8rem;flex:1;">
+      <div class="sh-page-header">
+        <div class="sh-page-title">
+          <h2>👩‍⚕️ Workforce Directory, Workload & Task Orchestration</h2>
+          <p>Staff Roles, Cross-Department Task Assignment, Priority Deadlines, Workload Balance & Activity History</p>
+        </div>
+        <div style="display:flex;gap:0.6rem;flex-wrap:wrap;">
+          <button class="sh-btn sh-btn-secondary" id="btn-open-staff-modal">+ Register Staff</button>
+          <button class="sh-btn sh-btn-primary" id="btn-open-task-modal">+ Assign New Task</button>
+        </div>
+      </div>
+
+      <div class="sh-kpi-grid" id="staff-kpis"></div>
+
+      <div class="sh-tabs">
+        <button class="sh-tab-btn active" data-tab="tasks">Hospital Task Queue</button>
+        <button class="sh-tab-btn" data-tab="workload">Staff Workload Monitor</button>
+        <button class="sh-tab-btn" data-tab="directory">Staff Directory & Roles</button>
+      </div>
+
+      <div id="tab-tasks" class="sh-card">
+        <div class="sh-toolbar">
+          <select class="sh-select" id="task-status-filter">
+            <option value="">All Statuses</option>
+            <option value="PENDING">PENDING</option>
+            <option value="ASSIGNED">ASSIGNED</option>
+            <option value="IN_PROGRESS">IN_PROGRESS</option>
+            <option value="OVERDUE">OVERDUE</option>
+            <option value="COMPLETED">COMPLETED</option>
+            <option value="VERIFIED">VERIFIED</option>
+          </select>
+          <select class="sh-select" id="task-prio-filter">
+            <option value="">All Priorities</option>
+            <option value="STAT_EMERGENCY">STAT_EMERGENCY</option>
+            <option value="URGENT">URGENT</option>
+            <option value="ROUTINE">ROUTINE</option>
+          </select>
+          <button class="sh-btn sh-btn-secondary" id="btn-staff-refresh">↻ Refresh</button>
+        </div>
+        <div class="sh-table-wrap">
+          <table class="sh-table">
+            <thead>
+              <tr><th>Code</th><th>Type & Location</th><th>Assigned Staff</th><th>Priority</th><th>Deadline</th><th>Status</th><th>Actions</th></tr>
+            </thead>
+            <tbody id="tasks-body"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div id="tab-workload" class="sh-card" style="display:none;">
+        <div class="sh-card-header"><h3>Staff Workload & SLA Load Balance</h3></div>
+        <div class="sh-table-wrap">
+          <table class="sh-table">
+            <thead>
+              <tr><th>Staff Member</th><th>Role</th><th>Department</th><th>Active Tasks</th><th>Overdue</th><th>Completed</th><th>Load Level</th></tr>
+            </thead>
+            <tbody id="workload-body"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div id="tab-directory" class="sh-card" style="display:none;">
+        <div class="sh-table-wrap">
+          <table class="sh-table">
+            <thead>
+              <tr><th>Employee ID</th><th>Name & Email</th><th>Department</th><th>Role</th><th>Active / Done</th><th>Status</th><th>Activity</th></tr>
+            </thead>
+            <tbody id="staff-dir-body"></tbody>
+          </table>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <!-- Register Staff Modal -->
+  <div id="staff-modal" class="sh-modal-backdrop" style="display:none;">
+    <div class="sh-modal">
+      <h3 style="margin-top:0;color:#f8fafc;">Register Hospital Staff Member</h3>
+      <form id="staff-form">
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:0.75rem;">
+          <div class="sh-form-group"><label>Employee ID *</label><input class="sh-input" id="st-empid" required placeholder="EMP-CLN-112"></div>
+          <div class="sh-form-group"><label>Email *</label><input class="sh-input" type="email" id="st-email" required placeholder="priya@hospital.com"></div>
+        </div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:0.75rem;">
+          <div class="sh-form-group"><label>First Name *</label><input class="sh-input" id="st-first" required></div>
+          <div class="sh-form-group"><label>Last Name *</label><input class="sh-input" id="st-last" required></div>
+        </div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:0.75rem;">
+          <div class="sh-form-group"><label>Department</label><input class="sh-input" id="st-dept" value="Housekeeping & Hygiene"></div>
+          <div class="sh-form-group">
+            <label>Role *</label>
+            <select class="sh-select" id="st-role">
+              <option value="CLEANING_STAFF">CLEANING_STAFF</option>
+              <option value="HYGIENE_SUPERVISOR">HYGIENE_SUPERVISOR</option>
+              <option value="MAINTENANCE_STAFF">MAINTENANCE_STAFF</option>
+              <option value="STORE_MANAGER">STORE_MANAGER</option>
+              <option value="HOSPITAL_MANAGER">HOSPITAL_MANAGER</option>
+              <option value="AUDITOR">AUDITOR</option>
+            </select>
+          </div>
+        </div>
+        <div class="sh-form-group"><label>Initial Password *</label><input class="sh-input" type="password" id="st-pass" value="Staff@123456" required></div>
+        <div style="display:flex;justify-content:flex-end;gap:0.6rem;">
+          <button type="button" class="sh-btn sh-btn-secondary" id="btn-close-staff-modal">Cancel</button>
+          <button type="submit" class="sh-btn sh-btn-primary">Register Staff</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Create Task Modal -->
+  <div id="task-modal" class="sh-modal-backdrop" style="display:none;">
+    <div class="sh-modal">
+      <h3 style="margin-top:0;color:#f8fafc;">Assign Cross-Department Task</h3>
+      <form id="task-form">
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:0.75rem;">
+          <div class="sh-form-group">
+            <label>Task Type *</label>
+            <select class="sh-select" id="tk-type">
+              <option value="TERMINAL_ROOM_CLEAN">TERMINAL_ROOM_CLEAN</option>
+              <option value="ROUTINE_WARD_MOP">ROUTINE_WARD_MOP</option>
+              <option value="UVC_STERILIZATION_CYCLE">UVC_STERILIZATION_CYCLE</option>
+              <option value="BED_DISINFECTION">BED_DISINFECTION</option>
+              <option value="BIO_WASTE_COLLECTION">BIO_WASTE_COLLECTION</option>
+              <option value="EQUIPMENT_MAINTENANCE">EQUIPMENT_MAINTENANCE</option>
+              <option value="DISPENSER_REFILL">DISPENSER_REFILL</option>
+              <option value="EMERGENCY_SPILL_RESPONSE">EMERGENCY_SPILL_RESPONSE</option>
+            </select>
+          </div>
+          <div class="sh-form-group">
+            <label>Priority *</label>
+            <select class="sh-select" id="tk-prio">
+              <option value="ROUTINE">ROUTINE</option>
+              <option value="URGENT" selected>URGENT</option>
+              <option value="STAT_EMERGENCY">STAT_EMERGENCY</option>
+            </select>
+          </div>
+        </div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:0.75rem;">
+          <div class="sh-form-group"><label>Assign To Staff</label><select class="sh-select" id="tk-staff"></select></div>
+          <div class="sh-form-group"><label>Target Ward</label><select class="sh-select" id="tk-ward"></select></div>
+        </div>
+        <div class="sh-form-group"><label>Location Description *</label><input class="sh-input" id="tk-loc" required placeholder="ICU Wing A — Isolation Suite"></div>
+        <div class="sh-form-group"><label>Special Instructions</label><textarea class="sh-textarea" id="tk-instr" rows="2"></textarea></div>
+        <div style="display:flex;justify-content:flex-end;gap:0.6rem;">
+          <button type="button" class="sh-btn sh-btn-secondary" id="btn-close-task-modal">Cancel</button>
+          <button type="submit" class="sh-btn sh-btn-primary">Create Task</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Staff Activity Modal -->
+  <div id="activity-modal" class="sh-modal-backdrop" style="display:none;">
+    <div class="sh-modal">
+      <h3 id="act-modal-title" style="margin-top:0;color:#f8fafc;">Staff Activity History</h3>
+      <div id="act-modal-body" style="max-height:55vh;overflow-y:auto;"></div>
+      <div style="display:flex;justify-content:flex-end;margin-top:1rem;">
+        <button class="sh-btn sh-btn-secondary" id="btn-close-act-modal">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="js/layout.js"></script>
+  <script src="js/staffManager.js"></script>
+</body>
+</html>

@@ -16,6 +16,9 @@ public class AuditLog {
     @JoinColumn(name = "user_id")
     private User user;
 
+    @Column(name = "actor_name", length = 150)
+    private String actorName;
+
     @Column(name = "action_type", nullable = false, length = 100)
     private String actionType;
 
@@ -55,6 +58,9 @@ public class AuditLog {
 
     public User getUser() { return user; }
     public void setUser(User user) { this.user = user; }
+
+    public String getActorName() { return actorName; }
+    public void setActorName(String actorName) { this.actorName = actorName; }
 
     public String getActionType() { return actionType; }
     public void setActionType(String actionType) { this.actionType = actionType; }

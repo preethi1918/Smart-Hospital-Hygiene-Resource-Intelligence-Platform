@@ -1,0 +1,13 @@
+package com.smarthospital.model.enums;
+
+public enum AlertType {
+    MISSED_CLEANING,
+    LOW_INVENTORY,
+    EXPIRING_INVENTORY,
+    LINEN_SHORTAGE,
+    EQUIPMENT_MALFUNCTION,
+    PENDING_MAINTENANCE,
+    OVERDUE_TASK,
+    ROOM_READINESS_FAILURE,
+    HYGIENE_DETERIORATION
+}

@@ -27,4 +27,8 @@ public interface TaskRepository extends JpaRepository<Task, Long> {
     List<Task> findAllByOrderByScheduledStartTimeDesc();
     List<Task> findByStatusOrderByScheduledStartTimeDesc(TaskStatus status);
     List<Task> findByScheduledStartTimeBeforeAndStatusIn(LocalDateTime cutoff, List<TaskStatus> statuses);
+    List<Task> findByDeadlineAtBeforeAndStatusIn(LocalDateTime cutoff, List<TaskStatus> statuses);
+    List<Task> findByAssignedTo_UserIdAndStatusIn(Long userId, List<TaskStatus> statuses);
+    long countByStatus(TaskStatus status);
+    long countByStatusIn(List<TaskStatus> statuses);
 }

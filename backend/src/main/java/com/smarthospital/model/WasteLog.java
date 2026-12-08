@@ -2,6 +2,7 @@ package com.smarthospital.model;
 
 import com.smarthospital.model.enums.HazardStatus;
 import com.smarthospital.model.enums.WasteCategory;
+import com.smarthospital.model.enums.WasteWorkflowStatus;
 import jakarta.persistence.*;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
@@ -28,8 +29,31 @@ public class WasteLog {
     private Room room;
 
     @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "collected_by_user_id", nullable = false)
+    @JoinColumn(name = "collected_by_user_id", nullable = true)
     private User collectedBy;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "waste_bin_id")
+    private WasteBin wasteBin;
+
+    @Column(name = "manifest_number", length = 80)
+    private String manifestNumber;
+
+    @Column(name = "responsible_staff_name", length = 150)
+    private String responsibleStaffName;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "workflow_status", length = 40)
+    private WasteWorkflowStatus workflowStatus = WasteWorkflowStatus.COLLECTED;
+
+    @Column(name = "segregation_verified")
+    private Boolean segregationVerified = Boolean.TRUE;
+
+    @Column(name = "disposed_at")
+    private LocalDateTime disposedAt;
+
+    @Column(name = "notes", columnDefinition = "TEXT")
+    private String notes;
 
     @Enumerated(EnumType.STRING)
     @Column(name = "waste_category", nullable = false, length = 50)
@@ -63,6 +87,8 @@ public class WasteLog {
     protected void onCreate() {
         createdAt = LocalDateTime.now();
         if (hazardStatus == null) hazardStatus = HazardStatus.CONTAINED_SEALED;
+        if (workflowStatus == null) workflowStatus = WasteWorkflowStatus.COLLECTED;
+        if (segregationVerified == null) segregationVerified = Boolean.TRUE;
     }
 
     public Long getWasteLogId() { return wasteLogId; }
@@ -79,6 +105,27 @@ public class WasteLog {
 
     public User getCollectedBy() { return collectedBy; }
     public void setCollectedBy(User collectedBy) { this.collectedBy = collectedBy; }
+
+    public WasteBin getWasteBin() { return wasteBin; }
+    public void setWasteBin(WasteBin wasteBin) { this.wasteBin = wasteBin; }
+
+    public String getManifestNumber() { return manifestNumber; }
+    public void setManifestNumber(String manifestNumber) { this.manifestNumber = manifestNumber; }
+
+    public String getResponsibleStaffName() { return responsibleStaffName; }
+    public void setResponsibleStaffName(String responsibleStaffName) { this.responsibleStaffName = responsibleStaffName; }
+
+    public WasteWorkflowStatus getWorkflowStatus() { return workflowStatus; }
+    public void setWorkflowStatus(WasteWorkflowStatus workflowStatus) { this.workflowStatus = workflowStatus; }
+
+    public Boolean getSegregationVerified() { return segregationVerified; }
+    public void setSegregationVerified(Boolean segregationVerified) { this.segregationVerified = segregationVerified; }
+
+    public LocalDateTime getDisposedAt() { return disposedAt; }
+    public void setDisposedAt(LocalDateTime disposedAt) { this.disposedAt = disposedAt; }
+
+    public String getNotes() { return notes; }
+    public void setNotes(String notes) { this.notes = notes; }
 
     public WasteCategory getWasteCategory() { return wasteCategory; }
     public void setWasteCategory(WasteCategory wasteCategory) { this.wasteCategory = wasteCategory; }

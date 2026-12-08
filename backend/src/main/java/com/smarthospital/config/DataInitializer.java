@@ -16,6 +16,7 @@ import java.sql.Connection;
 import java.sql.Statement;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.util.List;
 
 @Component
 public class DataInitializer implements CommandLineRunner {
@@ -37,6 +38,20 @@ public class DataInitializer implements CommandLineRunner {
     private final MaintenanceLogRepository maintenanceLogRepository;
     private final TaskRepository taskRepository;
     private final CleaningLogRepository cleaningLogRepository;
+    private final InventoryRepository inventoryRepository;
+    private final InventoryTransactionRepository inventoryTransactionRepository;
+    private final WasteCategoryConfigRepository wasteCategoryConfigRepository;
+    private final WasteBinRepository wasteBinRepository;
+    private final WasteLogRepository wasteLogRepository;
+    private final MaintenanceRequestRepository maintenanceRequestRepository;
+    private final CleaningScheduleRepository cleaningScheduleRepository;
+    private final CleaningChecklistRepository cleaningChecklistRepository;
+    private final RoomReadinessLogRepository roomReadinessLogRepository;
+    private final WardHygieneLogRepository wardHygieneLogRepository;
+    private final AlertRepository alertRepository;
+    private final HospitalSettingRepository hospitalSettingRepository;
+    private final AuditLogRepository auditLogRepository;
+    private final QrScanLogRepository qrScanLogRepository;
     private final PasswordEncoder passwordEncoder;
     private final DataSource dataSource;
 
@@ -55,6 +70,20 @@ public class DataInitializer implements CommandLineRunner {
                            MaintenanceLogRepository maintenanceLogRepository,
                            TaskRepository taskRepository,
                            CleaningLogRepository cleaningLogRepository,
+                           InventoryRepository inventoryRepository,
+                           InventoryTransactionRepository inventoryTransactionRepository,
+                           WasteCategoryConfigRepository wasteCategoryConfigRepository,
+                           WasteBinRepository wasteBinRepository,
+                           WasteLogRepository wasteLogRepository,
+                           MaintenanceRequestRepository maintenanceRequestRepository,
+                           CleaningScheduleRepository cleaningScheduleRepository,
+                           CleaningChecklistRepository cleaningChecklistRepository,
+                           RoomReadinessLogRepository roomReadinessLogRepository,
+                           WardHygieneLogRepository wardHygieneLogRepository,
+                           AlertRepository alertRepository,
+                           HospitalSettingRepository hospitalSettingRepository,
+                           AuditLogRepository auditLogRepository,
+                           QrScanLogRepository qrScanLogRepository,
                            PasswordEncoder passwordEncoder,
                            DataSource dataSource) {
         this.roleRepository = roleRepository;
@@ -72,6 +101,20 @@ public class DataInitializer implements CommandLineRunner {
         this.maintenanceLogRepository = maintenanceLogRepository;
         this.taskRepository = taskRepository;
         this.cleaningLogRepository = cleaningLogRepository;
+        this.inventoryRepository = inventoryRepository;
+        this.inventoryTransactionRepository = inventoryTransactionRepository;
+        this.wasteCategoryConfigRepository = wasteCategoryConfigRepository;
+        this.wasteBinRepository = wasteBinRepository;
+        this.wasteLogRepository = wasteLogRepository;
+        this.maintenanceRequestRepository = maintenanceRequestRepository;
+        this.cleaningScheduleRepository = cleaningScheduleRepository;
+        this.cleaningChecklistRepository = cleaningChecklistRepository;
+        this.roomReadinessLogRepository = roomReadinessLogRepository;
+        this.wardHygieneLogRepository = wardHygieneLogRepository;
+        this.alertRepository = alertRepository;
+        this.hospitalSettingRepository = hospitalSettingRepository;
+        this.auditLogRepository = auditLogRepository;
+        this.qrScanLogRepository = qrScanLogRepository;
         this.passwordEncoder = passwordEncoder;
         this.dataSource = dataSource;
     }
@@ -83,12 +126,36 @@ public class DataInitializer implements CommandLineRunner {
         fixTaskTypeColumn();
         fixCleaningLogsColumns();
         fixEquipmentColumns();
+        fixExpandedColumns();
         initializeRoles();
         initializeDefaultAdmin();
         initializeStructureAndBeds();
         initializeLinenItems();
         initializeEquipment();
         initializeCleaningTasks();
+        initializeInventory();
+        initializeWasteInfrastructure();
+        initializeMaintenanceRequests();
+        initializeCleaningSchedulesAndChecklists();
+        initializeSettingsAndLogs();
+    }
+
+    private void fixExpandedColumns() {
+        String[] alterStatements = {
+                "ALTER TABLE waste_logs ALTER COLUMN collected_by_user_id DROP NOT NULL",
+                "ALTER TABLE waste_logs ALTER COLUMN collected_by_user_id NULL",
+                "ALTER TABLE waste_logs MODIFY COLUMN collected_by_user_id BIGINT NULL",
+                "ALTER TABLE inventory ALTER COLUMN status VARCHAR(50)",
+                "ALTER TABLE inventory MODIFY COLUMN status VARCHAR(50) NOT NULL",
+                "ALTER TABLE roles ALTER COLUMN role_code VARCHAR(50)",
+                "ALTER TABLE roles MODIFY COLUMN role_code VARCHAR(50) NOT NULL"
+        };
+        for (String sql : alterStatements) {
+            try (Connection conn = dataSource.getConnection(); Statement stmt = conn.createStatement()) {
+                stmt.execute(sql);
+            } catch (Exception ignored) {
+            }
+        }
     }
 
     private void fixEquipmentColumns() {
@@ -179,6 +246,8 @@ public class DataInitializer implements CommandLineRunner {
                 "Manikandan", "N", "Central Depot & Stores", "+91-44-2819-0105", RoleCode.STORE_MANAGER);
         createSeedUser("EMP-AUD-006", "auditor@hospital.com", "Auditor@123456",
                 "Dr. Sarah", "Venkatesh", "Infection Control Unit", "+91-44-2819-0106", RoleCode.AUDITOR);
+        createSeedUser("EMP-SUP-007", "supervisor@hospital.com", "Supervisor@123456",
+                "Dr. Meera", "Nair", "Infection Control & Hygiene Supervision", "+91-44-2819-0107", RoleCode.HYGIENE_SUPERVISOR);
     }
 
     private void createSeedUser(String empId, String email, String rawPass, String first, String last,
@@ -812,5 +881,473 @@ public class DataInitializer implements CommandLineRunner {
 
             logger.info("Initialized sample cleaning tasks and audit logs across all 6 locations (Rooms, Beds, Toilets, Corridors, Waiting Areas, Handwash Stations)");
         }
+    }
+
+    private void initializeInventory() {
+        if (inventoryRepository.count() > 0) return;
+
+        List<Ward> wards = wardRepository.findAll();
+        Ward icuWard = wardRepository.findByWardCode("WRD-ICU-W1").orElse(wards.isEmpty() ? null : wards.get(0));
+        Ward erWard = wardRepository.findByWardCode("WRD-ER-TRAUMA").orElse(icuWard);
+        User storeMgr = userRepository.findByEmail("store@hospital.com")
+                .orElseGet(() -> userRepository.findAll().stream().findFirst().orElse(null));
+
+        createSeedInventory("INV-SAN-70-5L", "Hospital-Grade 70% Isopropanol Hand Rub (5L)",
+                InventoryCategory.HAND_HYGIENE, null, 480, "Liters", 100, 300,
+                InventoryStatus.ADEQUATE, LocalDate.now().plusMonths(14), "SterilMed Pharma Pvt Ltd",
+                "+91-44-2240-9001", "BATCH-ISO-2604", "Central Hospital Depot", storeMgr);
+
+        createSeedInventory("INV-PPE-KITA", "Full-Body Certified Viral Barrier PPE Kit",
+                InventoryCategory.PPE_KIT, icuWard, 145, "Sets", 80, 200,
+                InventoryStatus.ADEQUATE, LocalDate.now().plusMonths(10), "Aegis MedSafe Supplies",
+                "+91-44-2240-9002", "BATCH-PPE-2601", "ICU Supply Alcove B", storeMgr);
+
+        createSeedInventory("INV-N95-SURG", "N95 NIOSH Certified Fluid Resistant Respirator",
+                InventoryCategory.N95_RESPIRATOR, null, 2800, "Units", 500, 2000,
+                InventoryStatus.ADEQUATE, LocalDate.now().plusMonths(18), "SafeBreath Medical",
+                "+91-44-2240-9003", "BATCH-N95-2609", "Central Hospital Depot", storeMgr);
+
+        createSeedInventory("INV-BIN-YEL", "Heavy-Duty Infectious Biohazard Liners (Yellow)",
+                InventoryCategory.BIOHAZARD_LINER, null, 650, "Rolls", 100, 500,
+                InventoryStatus.ADEQUATE, LocalDate.now().plusMonths(24), "BioContainment Corp",
+                "+91-44-2240-9004", "BATCH-YLW-2602", "Central Hospital Depot", storeMgr);
+
+        createSeedInventory("INV-CHLOR-500", "Sodium Hypochlorite Surface Disinfectant (5%)",
+                InventoryCategory.SURFACE_DISINFECTANT, erWard, 22, "Liters", 50, 150,
+                InventoryStatus.LOW_STOCK, LocalDate.now().plusDays(18), "ChemGuard Healthcare",
+                "+91-44-2240-9005", "BATCH-CL-2603", "Emergency Decontamination Closet", storeMgr);
+
+        createSeedInventory("INV-GLV-NIT", "Powder-Free Nitrile Exam Gloves (Box/100)",
+                InventoryCategory.NITRILE_GLOVES, erWard, 18, "Boxes", 40, 120,
+                InventoryStatus.CRITICAL_DEPLETED, LocalDate.now().plusMonths(8), "MedTouch Industries",
+                "+91-44-2240-9006", "BATCH-GLV-2605", "ER Trauma Supply Cart", storeMgr);
+
+        createSeedInventory("INV-STR-WRP", "Autoclave Sterilization Crepe Wrap (100x100cm)",
+                InventoryCategory.STERILIZATION_WRAP, null, 320, "Packs", 60, 150,
+                InventoryStatus.ADEQUATE, LocalDate.now().plusDays(22), "SterilMed Pharma Pvt Ltd",
+                "+91-44-2240-9001", "BATCH-WRP-2607", "CSSD Sterile Core", storeMgr);
+
+        logger.info("Initialized baseline consumable inventory & transaction ledger entries");
+    }
+
+    private void createSeedInventory(String code, String name, InventoryCategory category, Ward ward,
+                                     int stock, String uom, int minThreshold, int reorderQty,
+                                     InventoryStatus status, LocalDate expiry, String supplier,
+                                     String contact, String batch, String location, User storeMgr) {
+        Inventory item = new Inventory();
+        item.setItemCode(code);
+        item.setItemName(name);
+        item.setCategory(category);
+        item.setWard(ward);
+        item.setCurrentStock(stock);
+        item.setUnitOfMeasure(uom);
+        item.setMinimumThreshold(minThreshold);
+        item.setReorderQuantity(reorderQty);
+        item.setStatus(status);
+        item.setLastRestockedAt(LocalDateTime.now().minusDays(4));
+        item.setExpiryDate(expiry);
+        item.setSupplierName(supplier);
+        item.setSupplierContact(contact);
+        item.setBatchNumber(batch);
+        item.setLocationName(location);
+        item.setNotes("Baseline verified hospital stock record");
+        Inventory saved = inventoryRepository.save(item);
+
+        InventoryTransaction tx = new InventoryTransaction();
+        tx.setInventory(saved);
+        tx.setTransactionType(InventoryTransactionType.STOCK_IN);
+        tx.setQuantityChange(stock);
+        tx.setStockBefore(0);
+        tx.setStockAfter(stock);
+        tx.setWard(ward);
+        tx.setReferenceCode("PO-INIT-" + code);
+        tx.setPerformedBy(storeMgr);
+        tx.setPerformedByName(storeMgr != null ? storeMgr.getFullName() : "Central Store System");
+        tx.setNotes("Initial verified batch receipt");
+        tx.setTransactionAt(LocalDateTime.now().minusDays(4));
+        inventoryTransactionRepository.save(tx);
+    }
+
+    private void initializeWasteInfrastructure() {
+        if (wasteCategoryConfigRepository.count() == 0) {
+            seedWasteConfig(WasteCategory.YELLOW_INFECTIOUS, "Infectious & Pathological Biohazard Waste",
+                    "Yellow", "#f59e0b", "BMW Management Rules 2016 / WHO Blue Book", 24,
+                    "High-Temperature Incineration / Deep Autoclave",
+                    "Soiled dressings, anatomical waste, isolation room disposables. Double-bag at 75% capacity.");
+            seedWasteConfig(WasteCategory.RED_SHARPS_PLASTICS, "Contaminated Plastics & Translucent Tubings",
+                    "Red", "#ef4444", "BMW Management Rules / CDC Puncture-Safe", 24,
+                    "Autoclaving + Shredding via Authorized CBWTF",
+                    "IV sets, catheters, syringes without needles, drainage bags.");
+            seedWasteConfig(WasteCategory.BLUE_GLASSWARE_METALLIC, "Contaminated Glassware & Metallic Implants",
+                    "Blue", "#3b82f6", "OSHA Bloodborne Pathogens Standard", 48,
+                    "Chemical Disinfection / Hydroclave & Recycling",
+                    "Broken vials, ampoules, metallic surgical sharps inside puncture-proof container.");
+            seedWasteConfig(WasteCategory.BLACK_GENERAL_NONHAZARDOUS, "General Non-Hazardous Hospital Municipal Waste",
+                    "Black", "#64748b", "Municipal Solid Waste Segregation Standard", 48,
+                    "Authorized Municipal Sanitary Landfill / Compost",
+                    "Packaging paper, kitchen refuse, uncontaminated office disposables.");
+            seedWasteConfig(WasteCategory.PURPLE_CYTOTOXIC, "Cytotoxic & Expired Pharmaceutical Waste",
+                    "Purple", "#a855f7", "WHO Cytotoxic Waste Control Guidelines", 12,
+                    "Secured Dual-Chamber Incineration (>1100 C)",
+                    "Chemotherapy vials, cytotoxic contaminated PPE, recalled pharmaceuticals.");
+        }
+
+        List<Ward> wards = wardRepository.findAll();
+        if (wards.isEmpty()) return;
+        Ward otWard = wardRepository.findByWardCode("WRD-OT-CMPLX").orElse(wards.get(0));
+        Ward icuWard = wardRepository.findByWardCode("WRD-ICU-W1").orElse(wards.get(0));
+        Ward erWard = wardRepository.findByWardCode("WRD-ER-TRAUMA").orElse(wards.get(0));
+        Ward medWard = wardRepository.findByWardCode("WRD-MED-3A").orElse(wards.get(0));
+        Room erResus = roomRepository.findByQrCodeIdentifier("QR-RM-ER-R1-44E2B").orElse(null);
+        Room icuBay = roomRepository.findByQrCodeIdentifier("QR-RM-ICU-B1-77C2D").orElse(null);
+
+        if (wasteBinRepository.count() == 0) {
+            WasteBin b1 = createWasteBin("BIN-ICU-YEL-01", "ICU Wing A Infectious Biohazard Bin",
+                    "QR-BIN-ICU-YEL", WasteCategory.YELLOW_INFECTIOUS, icuWard, icuBay,
+                    "ICU Bay 01 Corridor", "25.00", "21.50", 86, "NEEDS_COLLECTION");
+            WasteBin b2 = createWasteBin("BIN-ER-RED-01", "ER Trauma Sharps & Plastics Receptacle",
+                    "QR-BIN-ER-RED", WasteCategory.RED_SHARPS_PLASTICS, erWard, erResus,
+                    "ER Resuscitation Bay", "20.00", "9.20", 46, "ACTIVE_NORMAL");
+            WasteBin b3 = createWasteBin("BIN-OT-PUR-01", "OT Complex Pharmaceutical & Cytotoxic Vault",
+                    "QR-BIN-OT-PUR", WasteCategory.PURPLE_CYTOTOXIC, otWard, null,
+                    "OT Utility Holding Room", "15.00", "4.80", 32, "ACTIVE_NORMAL");
+            WasteBin b4 = createWasteBin("BIN-MED-BLK-01", "Ward 3A General Segregation Station",
+                    "QR-BIN-MED-BLK", WasteCategory.BLACK_GENERAL_NONHAZARDOUS, medWard, null,
+                    "Medical Ward 3A Utility Bay", "30.00", "11.40", 38, "ACTIVE_NORMAL");
+
+            if (wasteLogRepository.count() == 0) {
+                User collector = userRepository.findByEmail("cleaner@hospital.com")
+                        .orElseGet(() -> userRepository.findAll().stream().findFirst().orElse(null));
+                seedWasteLog(icuWard, icuBay, b1, collector, WasteCategory.YELLOW_INFECTIOUS,
+                        "MF-BMW-2026-001", "TAG-YEL-9001", "18.40", 74,
+                        "Authorized CBWTF Incineration Plant", HazardStatus.TRANSFER_COMPLETED,
+                        WasteWorkflowStatus.DISPOSED, LocalDateTime.now().minusDays(2));
+                seedWasteLog(erWard, erResus, b2, collector, WasteCategory.RED_SHARPS_PLASTICS,
+                        "MF-BMW-2026-002", "TAG-RED-9002", "12.60", 63,
+                        "Hospital Central Autoclave Unit", HazardStatus.TRANSFER_COMPLETED,
+                        WasteWorkflowStatus.DISPOSED, LocalDateTime.now().minusDays(1));
+                seedWasteLog(otWard, null, b3, collector, WasteCategory.PURPLE_CYTOTOXIC,
+                        "MF-BMW-2026-003", "TAG-PUR-9003", "6.20", 41,
+                        "Licensed High-Temp Chemical Incinerator", HazardStatus.CONTAINED_SEALED,
+                        WasteWorkflowStatus.SEGREGATED, LocalDateTime.now().minusHours(6));
+            }
+        }
+    }
+
+    private void seedWasteConfig(WasteCategory code, String name, String bagColor, String hex,
+                                 String standard, int retentionHours, String disposal, String instr) {
+        WasteCategoryConfig cfg = new WasteCategoryConfig();
+        cfg.setCategoryCode(code.name());
+        cfg.setDisplayName(name);
+        cfg.setBagColor(bagColor);
+        cfg.setColorHex(hex);
+        cfg.setComplianceStandard(standard);
+        cfg.setMaxRetentionHours(retentionHours);
+        cfg.setDisposalMethod(disposal);
+        cfg.setSegregationInstructions(instr);
+        cfg.setActive(true);
+        wasteCategoryConfigRepository.save(cfg);
+    }
+
+    private WasteBin createWasteBin(String code, String name, String qr, WasteCategory cat,
+                                    Ward ward, Room room, String loc, String cap, String wt,
+                                    int fill, String status) {
+        WasteBin bin = new WasteBin();
+        bin.setBinCode(code);
+        bin.setBinName(name);
+        bin.setQrCodeIdentifier(qr);
+        bin.setWasteCategory(cat);
+        bin.setWard(ward);
+        bin.setRoom(room);
+        bin.setLocationName(loc);
+        bin.setCapacityKg(new BigDecimal(cap));
+        bin.setCurrentWeightKg(new BigDecimal(wt));
+        bin.setFillPercentage(fill);
+        bin.setStatus(status);
+        bin.setLastEmptiedAt(LocalDateTime.now().minusHours(14));
+        return wasteBinRepository.save(bin);
+    }
+
+    private void seedWasteLog(Ward ward, Room room, WasteBin bin, User collector, WasteCategory cat,
+                              String manifest, String tag, String weight, int fill,
+                              String dest, HazardStatus hazard, WasteWorkflowStatus wf, LocalDateTime at) {
+        WasteLog log = new WasteLog();
+        log.setWard(ward);
+        log.setRoom(room);
+        log.setWasteBin(bin);
+        log.setCollectedBy(collector);
+        log.setResponsibleStaffName(collector != null ? collector.getFullName() : "Ravi Kumar");
+        log.setWasteCategory(cat);
+        log.setManifestNumber(manifest);
+        log.setContainerBarcodeOrRfid(tag);
+        log.setWeightKg(new BigDecimal(weight));
+        log.setFillPercentage(fill);
+        log.setDisposalDestination(dest);
+        log.setHazardStatus(hazard);
+        log.setWorkflowStatus(wf);
+        log.setSegregationVerified(true);
+        log.setCollectedAt(at);
+        if (wf == WasteWorkflowStatus.DISPOSED) {
+            log.setDisposedAt(at.plusHours(2));
+        }
+        log.setNotes("Verified compliant biomedical waste chain-of-custody");
+        wasteLogRepository.save(log);
+    }
+
+    private void initializeMaintenanceRequests() {
+        if (maintenanceRequestRepository.count() > 0) return;
+
+        List<Equipment> equipList = equipmentRepository.findAll();
+        User requester = userRepository.findByEmail("manager@hospital.com")
+                .orElseGet(() -> userRepository.findAll().stream().findFirst().orElse(null));
+        User engineer = userRepository.findByEmail("maintenance@hospital.com").orElse(requester);
+
+        Equipment eq0 = equipList.isEmpty() ? null : equipList.get(0);
+        Equipment eq1 = equipList.size() > 1 ? equipList.get(1) : eq0;
+
+        MaintenanceRequest req1 = new MaintenanceRequest();
+        req1.setRequestCode("MNT-REQ-2026-001");
+        req1.setEquipment(eq0);
+        req1.setWard(eq0 != null ? eq0.getCurrentWard() : null);
+        req1.setTitle("Annual Flow Sensor Calibration & O2 Cell Check");
+        req1.setProblemDescription("Scheduled preventive biomedical calibration and ventilator expiratory valve inspection.");
+        req1.setMaintenanceType(MaintenanceType.CALIBRATION_CERTIFICATION);
+        req1.setPriority(MaintenancePriority.HIGH);
+        req1.setStatus(MaintenanceRequestStatus.SCHEDULED);
+        req1.setRequestedBy(requester);
+        req1.setRequestedByName(requester != null ? requester.getFullName() : "Operations Manager");
+        req1.setAssignedTo(engineer);
+        req1.setAssignedTechnicianName(engineer != null ? engineer.getFullName() : "Ananya Menon");
+        req1.setScheduledDate(LocalDate.now().plusDays(2));
+        req1.setPreventiveIntervalDays(90);
+        maintenanceRequestRepository.save(req1);
+
+        MaintenanceRequest req2 = new MaintenanceRequest();
+        req2.setRequestCode("MNT-REQ-2026-002");
+        req2.setEquipment(eq1);
+        req2.setWard(eq1 != null ? eq1.getCurrentWard() : null);
+        req2.setTitle("UV-C Emitter Lamp Intensity Verification");
+        req2.setProblemDescription("Routine output dosimeter audit to certify 254nm germicidal output remains above threshold.");
+        req2.setMaintenanceType(MaintenanceType.PREVENTIVE_PLANNED);
+        req2.setPriority(MaintenancePriority.MEDIUM);
+        req2.setStatus(MaintenanceRequestStatus.COMPLETED);
+        req2.setRequestedBy(requester);
+        req2.setRequestedByName(requester != null ? requester.getFullName() : "Operations Manager");
+        req2.setAssignedTo(engineer);
+        req2.setAssignedTechnicianName(engineer != null ? engineer.getFullName() : "Ananya Menon");
+        req2.setScheduledDate(LocalDate.now().minusDays(3));
+        req2.setStartedAt(LocalDateTime.now().minusDays(3).minusHours(2));
+        req2.setCompletedAt(LocalDateTime.now().minusDays(3));
+        req2.setDowntimeMinutes(95L);
+        req2.setPreventiveIntervalDays(60);
+        req2.setResolutionNotes("Measured 98.4% rated UV-C irradiance across all 4 quadrants. Returned to active service.");
+        maintenanceRequestRepository.save(req2);
+
+        logger.info("Initialized baseline maintenance work orders");
+    }
+
+    private void initializeCleaningSchedulesAndChecklists() {
+        if (cleaningScheduleRepository.count() == 0) {
+            User cleaner = userRepository.findByEmail("cleaner@hospital.com")
+                    .orElseGet(() -> userRepository.findAll().stream().findFirst().orElse(null));
+            Ward otWard = wardRepository.findByWardCode("WRD-OT-CMPLX").orElse(null);
+            Ward icuWard = wardRepository.findByWardCode("WRD-ICU-W1").orElse(null);
+            Ward erWard = wardRepository.findByWardCode("WRD-ER-TRAUMA").orElse(null);
+            Room ot1 = roomRepository.findByQrCodeIdentifier("QR-RM-OT-S1-9F83A").orElse(null);
+            Room room204 = roomRepository.findByQrCodeIdentifier("ROOM-204").orElse(null);
+
+            String defaultTemplate = "[{\"key\":\"high_touch\",\"label\":\"Disinfect high-touch surfaces & bed rails\",\"required\":true,\"checked\":false}," +
+                    "{\"key\":\"floor_mop\",\"label\":\"Hospital-grade disinfectant wet mop\",\"required\":true,\"checked\":false}," +
+                    "{\"key\":\"waste_liners\",\"label\":\"Replace biohazard waste liners\",\"required\":true,\"checked\":false}," +
+                    "{\"key\":\"soap_dispenser\",\"label\":\"Verify hand sanitizer & soap levels\",\"required\":false,\"checked\":false}]";
+
+            createSchedule("SCH-OT-TERM", "OT Suite 1 Post-Procedure Deep Clean", ot1, otWard,
+                    CleaningLocationType.ROOM, CleaningMethod.TERMINAL_DECONTAMINATION, 6, true, cleaner,
+                    defaultTemplate, LocalDateTime.now().plusHours(4), LocalDateTime.now().minusHours(2));
+            createSchedule("SCH-ICU-UVC", "ICU Terminal UV-C Sterilization Cycle", null, icuWard,
+                    CleaningLocationType.ROOM, CleaningMethod.UVC_IRRADIATION, 12, true, cleaner,
+                    defaultTemplate, LocalDateTime.now().plusHours(6), LocalDateTime.now().minusHours(6));
+            createSchedule("SCH-ER-MOP", "ER Trauma Bay 4-Hour Sanitization Sweep", null, erWard,
+                    CleaningLocationType.CORRIDOR, CleaningMethod.SURFACE_CHEMICAL_WIPE, 4, false, cleaner,
+                    defaultTemplate, LocalDateTime.now().minusMinutes(35), LocalDateTime.now().minusHours(5));
+            createSchedule("SCH-RM204-DAILY", "Ward 3A Room 204 Daily Turnover Clean", room204,
+                    room204 != null ? room204.getWard() : null,
+                    CleaningLocationType.ROOM, CleaningMethod.SURFACE_CHEMICAL_WIPE, 24, false, cleaner,
+                    defaultTemplate, LocalDateTime.now().plusHours(18), LocalDateTime.now().minusHours(2));
+        }
+
+        if (cleaningChecklistRepository.count() == 0) {
+            taskRepository.findByTaskCode("TASK-CLN-101").ifPresent(task -> {
+                CleaningChecklist chk = new CleaningChecklist();
+                chk.setChecklistCode("CHK-CLN-101");
+                chk.setChecklistName("Terminal Room Turnover Verification");
+                chk.setTask(task);
+                chk.setRoom(task.getTargetRoom());
+                chk.setItemsJson("[{\"key\":\"high_touch\",\"label\":\"Disinfect high-touch surfaces\",\"required\":true,\"checked\":true}," +
+                        "{\"key\":\"bathroom\",\"label\":\"Sanitize restroom fixtures\",\"required\":true,\"checked\":true}," +
+                        "{\"key\":\"uvc_audit\",\"label\":\"ATP Bioluminescence Swab Passed\",\"required\":true,\"checked\":true}," +
+                        "{\"key\":\"linen_restock\",\"label\":\"Verify fresh linen seal\",\"required\":false,\"checked\":true}]");
+                chk.setTotalItems(4);
+                chk.setCompletedItems(4);
+                chk.setCompletionPercentage(new BigDecimal("100.00"));
+                chk.setAllRequiredPassed(true);
+                chk.setVerifiedBy(userRepository.findByEmail("supervisor@hospital.com").orElse(null));
+                chk.setVerifiedAt(LocalDateTime.now().minusMinutes(65));
+                chk.setNotes("100% infection-control pass");
+                cleaningChecklistRepository.save(chk);
+            });
+        }
+    }
+
+    private void createSchedule(String code, String name, Room room, Ward ward, CleaningLocationType locType,
+                                CleaningMethod method, int freqHours, boolean deep, User staff,
+                                String tpl, LocalDateTime nextDue, LocalDateTime lastExec) {
+        CleaningSchedule s = new CleaningSchedule();
+        s.setScheduleCode(code);
+        s.setScheduleName(name);
+        s.setRoom(room);
+        s.setWard(ward);
+        s.setLocationType(locType);
+        s.setCleaningMethod(method);
+        s.setFrequencyHours(freqHours);
+        s.setIsDeepCleaning(deep);
+        s.setAssignedStaff(staff);
+        s.setChecklistTemplateJson(tpl);
+        s.setNextDueAt(nextDue);
+        s.setLastExecutedAt(lastExec);
+        s.setActive(true);
+        cleaningScheduleRepository.save(s);
+    }
+
+    private void initializeSettingsAndLogs() {
+        if (hospitalSettingRepository.count() == 0) {
+            seedSetting("hygiene.target.critical_ward", "95.0", "HYGIENE", "Minimum target hygiene compliance (%) for ICU/NICU/OT");
+            seedSetting("hygiene.target.general_ward", "90.0", "HYGIENE", "Minimum target hygiene compliance (%) for general wards");
+            seedSetting("inventory.expiry_warning_days", "30", "INVENTORY", "Days before expiry to trigger automated warning alert");
+            seedSetting("cleaning.overdue_grace_minutes", "30", "CLEANING", "Minutes past scheduled time before task marked overdue");
+            seedSetting("waste.bin_fill_alert_threshold", "80", "WASTE", "Bin fill percentage triggering collection alert");
+            seedSetting("readiness.strict_block_enabled", "true", "READINESS", "Prevent READY_FOR_USE if hygiene/resource checks fail");
+            seedSetting("alerts.auto_evaluate", "true", "ALERTS", "Automatically evaluate operational rules into Smart Alerts");
+        }
+
+        if (wardHygieneLogRepository.count() == 0) {
+            List<Ward> wards = wardRepository.findAll();
+            for (Ward w : wards) {
+                double baseScore = w.getCurrentHygieneScore() != null ? w.getCurrentHygieneScore().doubleValue() : 90.0;
+                for (int day = 6; day >= 0; day--) {
+                    double offset = ((day % 3) - 1) * 0.8;
+                    double dayScore = Math.max(60.0, Math.min(99.8, baseScore - (day * 0.15) + offset));
+                    WardHygieneLog log = new WardHygieneLog();
+                    log.setWard(w);
+                    log.setHygieneScore(BigDecimal.valueOf(Math.round(dayScore * 100.0) / 100.0));
+                    log.setCleaningCompletionRate(BigDecimal.valueOf(Math.min(100.0, dayScore + 1.2)));
+                    log.setPendingCleaningTasks(day == 0 ? 1 : (day % 2));
+                    log.setHygieneViolations(dayScore < 88.0 ? 1 : 0);
+                    log.setLinenAvailabilityRate(new BigDecimal("92.50"));
+                    log.setEquipmentReadinessRate(new BigDecimal("94.00"));
+                    log.setReadyRoomsCount(1);
+                    log.setTotalRoomsCount(2);
+                    log.setRecordedAt(LocalDateTime.now().minusDays(day));
+                    wardHygieneLogRepository.save(log);
+                }
+            }
+        }
+
+        if (roomReadinessLogRepository.count() == 0) {
+            User admin = userRepository.findByEmail("admin@hospital.com").orElse(null);
+            for (Room room : roomRepository.findAll()) {
+                RoomReadinessLog rlog = new RoomReadinessLog();
+                rlog.setRoom(room);
+                rlog.setWard(room.getWard());
+                rlog.setReadinessStatus(room.getReadinessStatus());
+                boolean isReady = room.getReadinessStatus() == ReadinessStatus.READY_FOR_USE;
+                rlog.setReadinessScore(isReady ? new BigDecimal("100.00") : new BigDecimal("82.00"));
+                rlog.setCleaningComplete(room.getReadinessStatus() != ReadinessStatus.DIRTY_PENDING_CLEAN);
+                rlog.setHygienePassed(room.getReadinessStatus() != ReadinessStatus.DIRTY_PENDING_CLEAN);
+                rlog.setLinenReady(true);
+                rlog.setEquipmentReady(true);
+                rlog.setWasteCleared(true);
+                rlog.setMissingRequirements(isReady ? "All verification checks passed" : "Room currently occupied or awaiting turnover");
+                rlog.setEvaluatedBy(admin);
+                rlog.setEvaluatedByName("Hospital Intelligence Engine");
+                rlog.setEvaluatedAt(LocalDateTime.now().minusMinutes(30));
+                roomReadinessLogRepository.save(rlog);
+            }
+        }
+
+        if (alertRepository.count() == 0) {
+            Ward erWard = wardRepository.findByWardCode("WRD-ER-TRAUMA").orElse(null);
+            Ward icuWard = wardRepository.findByWardCode("WRD-ICU-W1").orElse(null);
+            seedAlert("ALT-CLN-TASK103", AlertType.MISSED_CLEANING, AlertSeverity.CRITICAL,
+                    "Overdue Restroom Deep Clean (Ward 2)",
+                    "Scheduled sanitation task TASK-CLN-103 for Public Restroom Complex missed target SLA.",
+                    "TASK", null, "TASK-CLN-103", null, null);
+            seedAlert("ALT-INV-GLVNIT", AlertType.LOW_INVENTORY, AlertSeverity.CRITICAL,
+                    "Critical Stock Depletion: Nitrile Exam Gloves",
+                    "ER Trauma Supply Cart has 18 Boxes remaining (below minimum threshold of 40).",
+                    "INVENTORY", null, "INV-GLV-NIT", erWard, null);
+            seedAlert("ALT-INV-EXP-CL", AlertType.EXPIRING_INVENTORY, AlertSeverity.WARNING,
+                    "Disinfectant Batch Approaching Expiry",
+                    "Sodium Hypochlorite (INV-CHLOR-500) expires within 18 days; rotate stock immediately.",
+                    "INVENTORY", null, "INV-CHLOR-500", erWard, null);
+            seedAlert("ALT-WST-ICUBIN", AlertType.HYGIENE_DETERIORATION, AlertSeverity.WARNING,
+                    "ICU Biohazard Bin Near Capacity (86%)",
+                    "Waste bin BIN-ICU-YEL-01 exceeded 80% threshold and requires sealed transfer.",
+                    "WASTE_BIN", null, "BIN-ICU-YEL-01", icuWard, null);
+        }
+
+        if (auditLogRepository.count() == 0) {
+            User admin = userRepository.findByEmail("admin@hospital.com").orElse(null);
+            AuditLog audit = new AuditLog();
+            audit.setUser(admin);
+            audit.setActorName(admin != null ? admin.getFullName() : "System Initializer");
+            audit.setActionType("SYSTEM_BASELINE_INITIALIZED");
+            audit.setEntityType("HOSPITAL");
+            audit.setEntityId("HOSP-METRO-01");
+            audit.setDescription("Hospital platform structure, security roles, resources and compliance baseline initialized.");
+            audit.setNewValues("{\"status\":\"ACTIVE\"}");
+            auditLogRepository.save(audit);
+        }
+
+        if (qrScanLogRepository.count() == 0) {
+            User cleaner = userRepository.findByEmail("cleaner@hospital.com").orElse(null);
+            QrScanLog scan = new QrScanLog();
+            scan.setQrCodeIdentifier("ROOM-204");
+            scan.setResourceType("ROOM");
+            scan.setActionPerformed("COMPLETE_ROOM_CLEANING");
+            scan.setScannedBy(cleaner);
+            scan.setScannedByName(cleaner != null ? cleaner.getFullName() : "Ravi Kumar");
+            scan.setStatusAfterScan("READY_FOR_USE");
+            scan.setLocationContext("Inpatient Medical Ward 3A");
+            scan.setNotes("Initial baseline QR scan verification");
+            scan.setScannedAt(LocalDateTime.now().minusHours(1));
+            qrScanLogRepository.save(scan);
+        }
+    }
+
+    private void seedSetting(String key, String value, String category, String desc) {
+        HospitalSetting s = new HospitalSetting();
+        s.setSettingKey(key);
+        s.setSettingValue(value);
+        s.setCategory(category);
+        s.setDescription(desc);
+        hospitalSettingRepository.save(s);
+    }
+
+    private void seedAlert(String code, AlertType type, AlertSeverity severity, String title, String message,
+                           String resType, Long resId, String resCode, Ward ward, Room room) {
+        Alert alert = new Alert();
+        alert.setAlertCode(code);
+        alert.setAlertType(type);
+        alert.setSeverity(severity);
+        alert.setStatus(AlertStatus.ACTIVE);
+        alert.setTitle(title);
+        alert.setMessage(message);
+        alert.setResourceType(resType);
+        alert.setResourceId(resId);
+        alert.setResourceCode(resCode);
+        alert.setWard(ward);
+        alert.setRoom(room);
+        alertRepository.save(alert);
     }
 }

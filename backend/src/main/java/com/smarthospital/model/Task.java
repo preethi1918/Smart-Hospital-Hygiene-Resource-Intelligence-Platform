@@ -73,6 +73,9 @@ public class Task {
     @Column(name = "scheduled_start_time", nullable = false)
     private LocalDateTime scheduledStartTime;
 
+    @Column(name = "deadline_at")
+    private LocalDateTime deadlineAt;
+
     @Column(name = "actual_start_time")
     private LocalDateTime actualStartTime;
 
@@ -104,6 +107,9 @@ public class Task {
         if (priority == null) priority = TaskPriority.ROUTINE;
         if (status == null) status = TaskStatus.PENDING;
         if (locationType == null) locationType = CleaningLocationType.ROOM;
+        if (deadlineAt == null && scheduledStartTime != null) {
+            deadlineAt = scheduledStartTime.plusHours(2);
+        }
     }
 
     @PreUpdate
@@ -161,6 +167,9 @@ public class Task {
 
     public LocalDateTime getScheduledStartTime() { return scheduledStartTime; }
     public void setScheduledStartTime(LocalDateTime scheduledStartTime) { this.scheduledStartTime = scheduledStartTime; }
+
+    public LocalDateTime getDeadlineAt() { return deadlineAt; }
+    public void setDeadlineAt(LocalDateTime deadlineAt) { this.deadlineAt = deadlineAt; }
 
     public LocalDateTime getActualStartTime() { return actualStartTime; }
     public void setActualStartTime(LocalDateTime actualStartTime) { this.actualStartTime = actualStartTime; }

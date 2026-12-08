@@ -368,6 +368,12 @@ CREATE TABLE inventory (
     reorder_quantity INT NOT NULL DEFAULT 50,
     status ENUM('ADEQUATE', 'LOW_STOCK', 'CRITICAL_DEPLETED', 'REORDER_PLACED') NOT NULL DEFAULT 'ADEQUATE',
     last_restocked_at TIMESTAMP NULL DEFAULT NULL,
+    expiry_date DATE NULL,
+    supplier_name VARCHAR(150) NULL,
+    supplier_contact VARCHAR(100) NULL,
+    batch_number VARCHAR(100) NULL,
+    location_name VARCHAR(150) NULL DEFAULT 'Central Hospital Depot',
+    notes TEXT NULL,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     CONSTRAINT fk_inventory_ward FOREIGN KEY (ward_id) 
@@ -403,6 +409,7 @@ CREATE TABLE tasks (
     target_bed_id BIGINT NULL,
     target_equipment_id BIGINT NULL,
     scheduled_start_time DATETIME NOT NULL,
+    deadline_at DATETIME NULL DEFAULT NULL,
     actual_start_time DATETIME NULL DEFAULT NULL,
     actual_end_time DATETIME NULL DEFAULT NULL,
     status ENUM(
@@ -533,7 +540,14 @@ CREATE TABLE waste_logs (
     task_id BIGINT NULL,
     ward_id INT NOT NULL,
     room_id BIGINT NULL,
-    collected_by_user_id BIGINT NOT NULL,
+    collected_by_user_id BIGINT NULL,
+    waste_bin_id BIGINT NULL,
+    manifest_number VARCHAR(80) NULL,
+    responsible_staff_name VARCHAR(150) NULL,
+    workflow_status VARCHAR(40) NULL DEFAULT 'COLLECTED',
+    segregation_verified TINYINT(1) NULL DEFAULT 1,
+    disposed_at DATETIME NULL,
+    notes TEXT NULL,
     waste_category ENUM(
         'YELLOW_INFECTIOUS',
         'RED_SHARPS_PLASTICS',
@@ -566,7 +580,8 @@ CREATE TABLE waste_logs (
     INDEX idx_waste_category (waste_category),
     INDEX idx_waste_collector (collected_by_user_id),
     INDEX idx_waste_hazard_status (hazard_status),
-    INDEX idx_waste_collected_at (collected_at)
+    INDEX idx_waste_collected_at (collected_at),
+    INDEX idx_waste_bin (waste_bin_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='Biomedical hazardous waste collection manifests';
 
 -- ============================================================================
@@ -576,6 +591,7 @@ CREATE TABLE waste_logs (
 CREATE TABLE audit_logs (
     audit_id BIGINT AUTO_INCREMENT PRIMARY KEY,
     user_id BIGINT NULL COMMENT 'NULL indicates automated system/IoT event',
+    actor_name VARCHAR(150) NULL,
     action_type VARCHAR(100) NOT NULL COMMENT 'e.g. USER_LOGIN, TASK_COMPLETED, ROOM_STATUS_CHANGED',
     entity_type VARCHAR(50) NOT NULL COMMENT 'e.g. ROOM, BED, TASK, EQUIPMENT, INVENTORY, WASTE',
     entity_id VARCHAR(100) NOT NULL COMMENT 'Primary key of the affected entity',
@@ -594,6 +610,310 @@ CREATE TABLE audit_logs (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='Immutable regulatory and compliance audit trail';
 
 -- ============================================================================
+-- 17. MAINTENANCE_REQUESTS TABLE
+-- Equipment fault reports, work orders, scheduling, and downtime tracking
+-- ============================================================================
+CREATE TABLE maintenance_requests (
+    request_id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    request_code VARCHAR(50) NOT NULL UNIQUE,
+    equipment_id BIGINT NULL,
+    ward_id INT NULL,
+    room_id BIGINT NULL,
+    title VARCHAR(200) NOT NULL,
+    problem_description TEXT NOT NULL,
+    maintenance_type VARCHAR(50) NOT NULL DEFAULT 'CORRECTIVE_BREAKDOWN',
+    priority VARCHAR(20) NOT NULL DEFAULT 'MEDIUM',
+    status VARCHAR(30) NOT NULL DEFAULT 'OPEN',
+    requested_by_user_id BIGINT NULL,
+    requested_by_name VARCHAR(120) NULL,
+    assigned_to_user_id BIGINT NULL,
+    assigned_technician_name VARCHAR(120) NULL,
+    scheduled_date DATE NULL,
+    started_at DATETIME NULL,
+    completed_at DATETIME NULL,
+    downtime_minutes BIGINT NULL DEFAULT 0,
+    preventive_interval_days INT NULL,
+    resolution_notes TEXT NULL,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    CONSTRAINT fk_maint_req_equipment FOREIGN KEY (equipment_id) REFERENCES equipment (equipment_id) ON DELETE SET NULL ON UPDATE CASCADE,
+    CONSTRAINT fk_maint_req_ward FOREIGN KEY (ward_id) REFERENCES wards (ward_id) ON DELETE SET NULL ON UPDATE CASCADE,
+    CONSTRAINT fk_maint_req_room FOREIGN KEY (room_id) REFERENCES rooms (room_id) ON DELETE SET NULL ON UPDATE CASCADE,
+    CONSTRAINT fk_maint_req_requester FOREIGN KEY (requested_by_user_id) REFERENCES users (user_id) ON DELETE SET NULL ON UPDATE CASCADE,
+    CONSTRAINT fk_maint_req_assignee FOREIGN KEY (assigned_to_user_id) REFERENCES users (user_id) ON DELETE SET NULL ON UPDATE CASCADE,
+    INDEX idx_maint_req_status (status),
+    INDEX idx_maint_req_priority (priority),
+    INDEX idx_maint_req_equipment (equipment_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- ============================================================================
+-- 18. INVENTORY_TRANSACTIONS TABLE
+-- Full stock-in, stock-out, consumption, and expiry adjustment ledger
+-- ============================================================================
+CREATE TABLE inventory_transactions (
+    transaction_id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    item_id BIGINT NOT NULL,
+    transaction_type VARCHAR(30) NOT NULL,
+    quantity_change INT NOT NULL,
+    stock_before INT NOT NULL,
+    stock_after INT NOT NULL,
+    ward_id INT NULL,
+    reference_code VARCHAR(80) NULL,
+    performed_by_user_id BIGINT NULL,
+    performed_by_name VARCHAR(120) NULL,
+    notes TEXT NULL,
+    transaction_at DATETIME NOT NULL,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT fk_inv_tx_item FOREIGN KEY (item_id) REFERENCES inventory (item_id) ON DELETE CASCADE ON UPDATE CASCADE,
+    CONSTRAINT fk_inv_tx_ward FOREIGN KEY (ward_id) REFERENCES wards (ward_id) ON DELETE SET NULL ON UPDATE CASCADE,
+    CONSTRAINT fk_inv_tx_user FOREIGN KEY (performed_by_user_id) REFERENCES users (user_id) ON DELETE SET NULL ON UPDATE CASCADE,
+    INDEX idx_inv_tx_item (item_id),
+    INDEX idx_inv_tx_type (transaction_type),
+    INDEX idx_inv_tx_time (transaction_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- ============================================================================
+-- 19. WASTE_CATEGORY_CONFIGS TABLE
+-- Configurable hospital biomedical waste compliance classifications
+-- ============================================================================
+CREATE TABLE waste_category_configs (
+    config_id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    category_code VARCHAR(50) NOT NULL UNIQUE,
+    display_name VARCHAR(120) NOT NULL,
+    bag_color VARCHAR(40) NOT NULL,
+    color_hex VARCHAR(20) NOT NULL DEFAULT '#f59e0b',
+    compliance_standard VARCHAR(150) NULL,
+    max_retention_hours INT NOT NULL DEFAULT 24,
+    disposal_method VARCHAR(150) NOT NULL,
+    segregation_instructions TEXT NULL,
+    active TINYINT(1) NOT NULL DEFAULT 1
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- ============================================================================
+-- 20. WASTE_BINS TABLE
+-- Trackable smart biomedical waste receptacles linked to QR codes
+-- ============================================================================
+CREATE TABLE waste_bins (
+    bin_id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    bin_code VARCHAR(60) NOT NULL UNIQUE,
+    bin_name VARCHAR(150) NOT NULL,
+    qr_code_identifier VARCHAR(100) NOT NULL UNIQUE,
+    waste_category VARCHAR(50) NOT NULL,
+    ward_id INT NULL,
+    room_id BIGINT NULL,
+    location_name VARCHAR(150) NULL,
+    capacity_kg DECIMAL(6,2) NOT NULL DEFAULT 25.00,
+    current_weight_kg DECIMAL(6,2) NOT NULL DEFAULT 0.00,
+    fill_percentage INT NOT NULL DEFAULT 0,
+    status VARCHAR(40) NOT NULL DEFAULT 'ACTIVE_NORMAL',
+    last_emptied_at DATETIME NULL,
+    CONSTRAINT fk_waste_bin_ward FOREIGN KEY (ward_id) REFERENCES wards (ward_id) ON DELETE SET NULL ON UPDATE CASCADE,
+    CONSTRAINT fk_waste_bin_room FOREIGN KEY (room_id) REFERENCES rooms (room_id) ON DELETE SET NULL ON UPDATE CASCADE,
+    INDEX idx_waste_bin_qr (qr_code_identifier),
+    INDEX idx_waste_bin_ward (ward_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- ============================================================================
+-- 21. CLEANING_CHECKLISTS TABLE
+-- Structured step-by-step cleaning verification checklists
+-- ============================================================================
+CREATE TABLE cleaning_checklists (
+    checklist_id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    checklist_code VARCHAR(60) NOT NULL UNIQUE,
+    checklist_name VARCHAR(150) NOT NULL,
+    task_id BIGINT NULL,
+    cleaning_log_id BIGINT NULL,
+    room_id BIGINT NULL,
+    items_json TEXT NOT NULL,
+    total_items INT NOT NULL DEFAULT 0,
+    completed_items INT NOT NULL DEFAULT 0,
+    completion_percentage DECIMAL(5,2) NULL DEFAULT 0.00,
+    all_required_passed TINYINT(1) NOT NULL DEFAULT 0,
+    verified_by_user_id BIGINT NULL,
+    verified_at DATETIME NULL,
+    notes TEXT NULL,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    CONSTRAINT fk_chk_task FOREIGN KEY (task_id) REFERENCES tasks (task_id) ON DELETE SET NULL ON UPDATE CASCADE,
+    CONSTRAINT fk_chk_log FOREIGN KEY (cleaning_log_id) REFERENCES cleaning_logs (cleaning_log_id) ON DELETE SET NULL ON UPDATE CASCADE,
+    CONSTRAINT fk_chk_room FOREIGN KEY (room_id) REFERENCES rooms (room_id) ON DELETE SET NULL ON UPDATE CASCADE,
+    CONSTRAINT fk_chk_verifier FOREIGN KEY (verified_by_user_id) REFERENCES users (user_id) ON DELETE SET NULL ON UPDATE CASCADE,
+    INDEX idx_chk_task (task_id),
+    INDEX idx_chk_room (room_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- ============================================================================
+-- 22. CLEANING_SCHEDULES TABLE
+-- Recurring routine and deep-cleaning cadence schedules
+-- ============================================================================
+CREATE TABLE cleaning_schedules (
+    schedule_id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    schedule_code VARCHAR(60) NOT NULL UNIQUE,
+    schedule_name VARCHAR(150) NOT NULL,
+    room_id BIGINT NULL,
+    ward_id INT NULL,
+    location_type VARCHAR(30) NOT NULL DEFAULT 'ROOM',
+    cleaning_method VARCHAR(50) NOT NULL DEFAULT 'STANDARD_SANITIZATION',
+    frequency_hours INT NOT NULL DEFAULT 12,
+    is_deep_cleaning TINYINT(1) NOT NULL DEFAULT 0,
+    assigned_staff_id BIGINT NULL,
+    checklist_template_json TEXT NULL,
+    next_due_at DATETIME NOT NULL,
+    last_executed_at DATETIME NULL,
+    active TINYINT(1) NOT NULL DEFAULT 1,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    CONSTRAINT fk_cln_sch_room FOREIGN KEY (room_id) REFERENCES rooms (room_id) ON DELETE SET NULL ON UPDATE CASCADE,
+    CONSTRAINT fk_cln_sch_ward FOREIGN KEY (ward_id) REFERENCES wards (ward_id) ON DELETE SET NULL ON UPDATE CASCADE,
+    CONSTRAINT fk_cln_sch_staff FOREIGN KEY (assigned_staff_id) REFERENCES users (user_id) ON DELETE SET NULL ON UPDATE CASCADE,
+    INDEX idx_cln_sch_due (next_due_at),
+    INDEX idx_cln_sch_ward (ward_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- ============================================================================
+-- 23. QR_SCAN_LOGS TABLE
+-- Persistent audit log of every physical QR lookup and scan workflow action
+-- ============================================================================
+CREATE TABLE qr_scan_logs (
+    scan_id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    qr_code_identifier VARCHAR(150) NOT NULL,
+    resource_type VARCHAR(50) NOT NULL,
+    resource_id BIGINT NULL,
+    action_performed VARCHAR(100) NOT NULL,
+    scanned_by_user_id BIGINT NULL,
+    scanned_by_name VARCHAR(120) NULL,
+    status_after_scan VARCHAR(80) NULL,
+    location_context VARCHAR(150) NULL,
+    notes TEXT NULL,
+    scanned_at DATETIME NOT NULL,
+    CONSTRAINT fk_qr_scan_user FOREIGN KEY (scanned_by_user_id) REFERENCES users (user_id) ON DELETE SET NULL ON UPDATE CASCADE,
+    INDEX idx_qr_scan_code (qr_code_identifier),
+    INDEX idx_qr_scan_time (scanned_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- ============================================================================
+-- 24. ROOM_READINESS_LOGS TABLE
+-- Computed room readiness snapshots and blocker compliance diagnostics
+-- ============================================================================
+CREATE TABLE room_readiness_logs (
+    readiness_log_id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    room_id BIGINT NOT NULL,
+    ward_id INT NULL,
+    readiness_status VARCHAR(30) NOT NULL,
+    readiness_score DECIMAL(5,2) NOT NULL,
+    cleaning_complete TINYINT(1) NOT NULL DEFAULT 0,
+    hygiene_passed TINYINT(1) NOT NULL DEFAULT 0,
+    linen_ready TINYINT(1) NOT NULL DEFAULT 0,
+    equipment_ready TINYINT(1) NOT NULL DEFAULT 0,
+    waste_cleared TINYINT(1) NOT NULL DEFAULT 0,
+    missing_requirements TEXT NULL,
+    evaluated_by_user_id BIGINT NULL,
+    evaluated_by_name VARCHAR(120) NULL,
+    evaluated_at DATETIME NOT NULL,
+    CONSTRAINT fk_readiness_room FOREIGN KEY (room_id) REFERENCES rooms (room_id) ON DELETE CASCADE ON UPDATE CASCADE,
+    CONSTRAINT fk_readiness_ward FOREIGN KEY (ward_id) REFERENCES wards (ward_id) ON DELETE SET NULL ON UPDATE CASCADE,
+    CONSTRAINT fk_readiness_user FOREIGN KEY (evaluated_by_user_id) REFERENCES users (user_id) ON DELETE SET NULL ON UPDATE CASCADE,
+    INDEX idx_readiness_room (room_id),
+    INDEX idx_readiness_time (evaluated_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- ============================================================================
+-- 25. WARD_HYGIENE_LOGS TABLE
+-- Historical ward hygiene score trends derived from live DB records
+-- ============================================================================
+CREATE TABLE ward_hygiene_logs (
+    hygiene_log_id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    ward_id INT NOT NULL,
+    hygiene_score DECIMAL(5,2) NOT NULL,
+    cleaning_completion_rate DECIMAL(5,2) NOT NULL,
+    pending_cleaning_tasks INT NOT NULL DEFAULT 0,
+    hygiene_violations INT NOT NULL DEFAULT 0,
+    linen_availability_rate DECIMAL(5,2) NOT NULL,
+    equipment_readiness_rate DECIMAL(5,2) NOT NULL,
+    ready_rooms_count INT NOT NULL DEFAULT 0,
+    total_rooms_count INT NOT NULL DEFAULT 0,
+    recorded_at DATETIME NOT NULL,
+    CONSTRAINT fk_ward_hyg_ward FOREIGN KEY (ward_id) REFERENCES wards (ward_id) ON DELETE CASCADE ON UPDATE CASCADE,
+    INDEX idx_ward_hyg_ward (ward_id),
+    INDEX idx_ward_hyg_time (recorded_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- ============================================================================
+-- 26. SYSTEM_ALERTS TABLE
+-- Smart operational alerts with severity, lifecycle status & acknowledgement
+-- ============================================================================
+CREATE TABLE system_alerts (
+    alert_id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    alert_code VARCHAR(80) NOT NULL UNIQUE,
+    alert_type VARCHAR(50) NOT NULL,
+    severity VARCHAR(20) NOT NULL DEFAULT 'WARNING',
+    status VARCHAR(20) NOT NULL DEFAULT 'ACTIVE',
+    title VARCHAR(200) NOT NULL,
+    message TEXT NOT NULL,
+    resource_type VARCHAR(50) NULL,
+    resource_id BIGINT NULL,
+    resource_code VARCHAR(80) NULL,
+    ward_id INT NULL,
+    room_id BIGINT NULL,
+    acknowledged_by_user_id BIGINT NULL,
+    acknowledged_by_name VARCHAR(120) NULL,
+    acknowledged_at DATETIME NULL,
+    resolved_by_user_id BIGINT NULL,
+    resolved_at DATETIME NULL,
+    resolution_notes TEXT NULL,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    CONSTRAINT fk_sys_alert_ward FOREIGN KEY (ward_id) REFERENCES wards (ward_id) ON DELETE SET NULL ON UPDATE CASCADE,
+    CONSTRAINT fk_sys_alert_room FOREIGN KEY (room_id) REFERENCES rooms (room_id) ON DELETE SET NULL ON UPDATE CASCADE,
+    CONSTRAINT fk_sys_alert_ack_user FOREIGN KEY (acknowledged_by_user_id) REFERENCES users (user_id) ON DELETE SET NULL ON UPDATE CASCADE,
+    CONSTRAINT fk_sys_alert_res_user FOREIGN KEY (resolved_by_user_id) REFERENCES users (user_id) ON DELETE SET NULL ON UPDATE CASCADE,
+    INDEX idx_sys_alert_status (status),
+    INDEX idx_sys_alert_severity (severity),
+    INDEX idx_sys_alert_type (alert_type)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- ============================================================================
+-- 27. HOSPITAL_SETTINGS TABLE
+-- System thresholds, notification preferences, and compliance settings
+-- ============================================================================
+CREATE TABLE hospital_settings (
+    setting_id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    setting_key VARCHAR(100) NOT NULL UNIQUE,
+    setting_value TEXT NOT NULL,
+    category VARCHAR(50) NOT NULL DEFAULT 'GENERAL',
+    description VARCHAR(255) NULL,
+    updated_by_user_id BIGINT NULL,
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    CONSTRAINT fk_settings_user FOREIGN KEY (updated_by_user_id) REFERENCES users (user_id) ON DELETE SET NULL ON UPDATE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- ============================================================================
+-- 28. ML_PREDICTIONS TABLE
+-- Persisted outputs from Python FastAPI Scikit-learn predictive models
+-- ============================================================================
+CREATE TABLE ml_predictions (
+    prediction_id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    prediction_type VARCHAR(60) NOT NULL,
+    target_scope VARCHAR(120) NOT NULL,
+    target_id BIGINT NULL,
+    model_name VARCHAR(100) NOT NULL,
+    model_version VARCHAR(40) NULL DEFAULT '1.0.0',
+    confidence_score DECIMAL(5,4) NULL,
+    predicted_value DECIMAL(12,4) NULL,
+    predicted_label VARCHAR(100) NULL,
+    input_summary_json TEXT NULL,
+    prediction_details_json TEXT NULL,
+    explanation TEXT NULL,
+    recommendation TEXT NULL,
+    insufficient_data TINYINT(1) NOT NULL DEFAULT 0,
+    generated_by_user_id BIGINT NULL,
+    generated_at DATETIME NOT NULL,
+    CONSTRAINT fk_ml_pred_user FOREIGN KEY (generated_by_user_id) REFERENCES users (user_id) ON DELETE SET NULL ON UPDATE CASCADE,
+    INDEX idx_ml_pred_type (prediction_type),
+    INDEX idx_ml_pred_time (generated_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- ============================================================================
 -- INITIAL SEED DATA
 -- Default roles, administrator, facility hierarchy, and baseline resources
 -- ============================================================================
@@ -605,7 +925,8 @@ INSERT INTO roles (role_code, role_name, description) VALUES
 ('CLEANING_STAFF', 'Hygiene & Cleaning Staff', 'Cleaning task execution, QR scanning, and linen change'),
 ('MAINTENANCE_STAFF', 'Biomedical Maintenance Engineer', 'Equipment servicing, calibration, and repair logging'),
 ('STORE_MANAGER', 'Inventory Store Manager', 'Consumables, PPE, and chemical inventory logistics'),
-('AUDITOR', 'Infection Control Auditor', 'Compliance auditing and regulatory report review');
+('AUDITOR', 'Infection Control Auditor', 'Compliance auditing and regulatory report review'),
+('HYGIENE_SUPERVISOR', 'Hygiene & Environmental Supervisor', 'Cleaning verification, checklists, ward hygiene and readiness governance');
 
 -- Default Administrative & Operational Users
 INSERT INTO users (employee_id, role_id, first_name, last_name, email, password_hash, department, status) VALUES

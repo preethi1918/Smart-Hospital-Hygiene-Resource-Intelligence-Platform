@@ -103,7 +103,7 @@ public class PredictionService {
         try {
             String requestBody = objectMapper.writeValueAsString(payload);
             HttpRequest httpReq = HttpRequest.newBuilder()
-                    .uri(URI.create(mlServiceUrl + "/predict/comprehensive"))
+                    .uri(URI.create(mlBaseUrl() + "/predict/comprehensive"))
                     .header("Content-Type", "application/json")
                     .timeout(Duration.ofSeconds(mlRequestTimeoutSeconds))
                     .POST(HttpRequest.BodyPublishers.ofString(requestBody))
@@ -166,7 +166,7 @@ public class PredictionService {
     public Map<String, Object> getModelMetrics() {
         try {
             HttpRequest httpReq = HttpRequest.newBuilder()
-                    .uri(URI.create(mlServiceUrl + "/metrics"))
+                    .uri(URI.create(mlBaseUrl() + "/metrics"))
                     .timeout(Duration.ofSeconds(mlRequestTimeoutSeconds))
                     .GET()
                     .build();
@@ -186,9 +186,9 @@ public class PredictionService {
     public Map<String, Object> triggerRetrain() {
         try {
             HttpRequest httpReq = HttpRequest.newBuilder()
-                    .uri(URI.create(mlServiceUrl + "/retrain"))
+                    .uri(URI.create(mlBaseUrl() + "/retrain"))
                     .header("Content-Type", "application/json")
-                    .timeout(Duration.ofSeconds(30))
+                    .timeout(Duration.ofSeconds(mlRequestTimeoutSeconds))
                     .POST(HttpRequest.BodyPublishers.ofString("{}"))
                     .build();
             HttpResponse<String> response = httpClient.send(httpReq, HttpResponse.BodyHandlers.ofString());
@@ -416,6 +416,10 @@ public class PredictionService {
             }
         }
         return new LinkedHashMap<>(Map.of("models", Map.of(), "message", "No trained metrics file found locally"));
+    }
+
+    private String mlBaseUrl() {
+        return mlServiceUrl == null ? "http://127.0.0.1:8000" : mlServiceUrl.trim().replaceAll("/+$", "");
     }
 
     private BigDecimal toBigDecimal(Object val) {

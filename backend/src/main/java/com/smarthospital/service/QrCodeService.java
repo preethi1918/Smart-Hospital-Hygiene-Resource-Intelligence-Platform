@@ -10,11 +10,13 @@ import com.smarthospital.model.enums.*;
 import com.smarthospital.repository.*;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.*;
@@ -33,8 +35,20 @@ public class QrCodeService {
     private final WasteLogRepository wasteLogRepository;
     private final AuditLogRepository auditLogRepository;
 
-    // Simulated/active waste bins registry for fast lookup and QR generation
-    private final Map<String, Map<String, Object>> wasteBinsRegistry = new LinkedHashMap<>();
+    @Autowired(required = false)
+    private WasteBinRepository wasteBinRepository;
+    @Autowired(required = false)
+    private CleaningLogRepository cleaningLogRepository;
+    @Autowired(required = false)
+    private EquipmentHistoryRepository equipmentHistoryRepository;
+    @Autowired(required = false)
+    private MaintenanceRequestRepository maintenanceRequestRepository;
+    @Autowired(required = false)
+    private QrScanLogRepository qrScanLogRepository;
+    @Autowired(required = false)
+    private UserRepository userRepository;
+    @Autowired(required = false)
+    private AuditService auditService;
 
     public QrCodeService(RoomRepository roomRepository,
                          BedRepository bedRepository,
@@ -50,30 +64,6 @@ public class QrCodeService {
         this.equipmentRepository = equipmentRepository;
         this.wasteLogRepository = wasteLogRepository;
         this.auditLogRepository = auditLogRepository;
-        initWasteBinsRegistry();
-    }
-
-    private void initWasteBinsRegistry() {
-        registerWasteBin("BIN-ICU-01", "ICU Bio-Waste Container #1", "Intensive Isolation Ward - RM-305", "YELLOW_INFECTIOUS", "NORMAL", 42, "20kg");
-        registerWasteBin("BIN-ICU-02", "ICU Cytotoxic Sharps Container", "Intensive Isolation Ward", "PURPLE_CYTOTOXIC", "NORMAL", 28, "10kg");
-        registerWasteBin("BIN-OT-01", "OT Surgical Biological Waste Unit", "Operating Theatre Complex", "YELLOW_INFECTIOUS", "NORMAL", 55, "25kg");
-        registerWasteBin("BIN-OT-02", "OT Sharps & Scalpels Container", "Operating Theatre Suite A", "RED_SHARPS_PLASTICS", "MONITOR", 72, "8kg");
-        registerWasteBin("BIN-ER-01", "Emergency Trauma Infectious Bin", "Emergency Care Bay 1", "YELLOW_INFECTIOUS", "NORMAL", 64, "20kg");
-        registerWasteBin("BIN-ER-02", "Emergency Needles & Cannula Bin", "Emergency Trauma Room 1", "RED_SHARPS_PLASTICS", "NORMAL", 38, "8kg");
-        registerWasteBin("BIN-GEN-01", "Non-Hazardous General Clinical Bin", "Central Corridor L3", "BLACK_GENERAL_NONHAZARDOUS", "NORMAL", 45, "30kg");
-    }
-
-    private void registerWasteBin(String code, String name, String location, String category, String status, int fillPct, String capacity) {
-        Map<String, Object> data = new HashMap<>();
-        data.put("code", code);
-        data.put("name", name);
-        data.put("location", location);
-        data.put("category", category);
-        data.put("status", status);
-        data.put("fillPct", fillPct);
-        data.put("capacity", capacity);
-        data.put("updatedAt", LocalDateTime.now());
-        wasteBinsRegistry.put(code, data);
     }
 
     private String getCurrentStaff() {
@@ -201,30 +191,30 @@ public class QrCodeService {
             });
         }
 
-        // 5. Waste Bins
-        if (filter.equals("ALL") || filter.equals("WASTE_BIN")) {
-            long index = 1;
-            for (Map.Entry<String, Map<String, Object>> entry : wasteBinsRegistry.entrySet()) {
-                Map<String, Object> bin = entry.getValue();
+        // 5. Waste Bins (DB-backed)
+        if ((filter.equals("ALL") || filter.equals("WASTE_BIN")) && wasteBinRepository != null) {
+            wasteBinRepository.findAllByOrderByBinIdAsc().forEach(bin -> {
                 Map<String, Object> details = new HashMap<>();
-                details.put("category", bin.get("category"));
-                details.put("fillPct", bin.get("fillPct"));
-                details.put("capacity", bin.get("capacity"));
+                details.put("binCode", bin.getBinCode());
+                details.put("category", bin.getWasteCategory().name());
+                details.put("fillPct", bin.getFillPercentage());
+                details.put("capacity", bin.getCapacityKg() + "kg");
+                details.put("currentWeightKg", bin.getCurrentWeightKg());
 
                 all.add(new QrResourceResponse(
                         "WASTE_BIN",
-                        index++,
-                        (String) bin.get("code"),
-                        (String) bin.get("name"),
-                        (String) bin.get("location"),
-                        "Bio-Hazard Logistics",
-                        (String) bin.get("status"),
-                        (String) bin.get("category"),
-                        LocalDateTime.now().toLocalDate().toString(),
+                        bin.getBinId(),
+                        bin.getQrCodeIdentifier(),
+                        bin.getBinName(),
+                        bin.getLocationName() != null ? bin.getLocationName() : "Bio-Hazard Logistics",
+                        bin.getWard() != null ? bin.getWard().getName() : "Bio-Hazard Logistics",
+                        bin.getStatus(),
+                        bin.getWasteCategory().name(),
+                        bin.getLastEmptiedAt() != null ? bin.getLastEmptiedAt().toLocalDate().toString() : null,
                         details,
-                        (LocalDateTime) bin.get("updatedAt")
+                        bin.getUpdatedAt()
                 ));
-            }
+            });
         }
 
         // Apply keyword filter if present
@@ -241,8 +231,15 @@ public class QrCodeService {
         return all;
     }
 
-    @Transactional(readOnly = true)
+    @Transactional
     public QrResourceResponse lookupByQrCode(String qrCode) {
+        QrResourceResponse res = resolveByQrCode(qrCode);
+        recordQrScan(res.getQrCodeIdentifier(), res.getResourceType(), res.getResourceId(),
+                "SCAN_LOOKUP", res.getStatus(), res.getLocation(), "QR code scanned and identified");
+        return res;
+    }
+
+    private QrResourceResponse resolveByQrCode(String qrCode) {
         if (qrCode == null || qrCode.trim().isEmpty()) {
             throw new IllegalArgumentException("QR code identifier cannot be empty");
         }
@@ -376,27 +373,35 @@ public class QrCodeService {
             );
         }
 
-        // 5. Check Waste Bin Registry
-        Map<String, Object> bin = wasteBinsRegistry.get(cleanCode);
-        if (bin != null) {
-            Map<String, Object> details = new HashMap<>();
-            details.put("category", bin.get("category"));
-            details.put("fillPct", bin.get("fillPct"));
-            details.put("capacity", bin.get("capacity"));
+        // 5. Check Waste Bin Registry (DB-backed)
+        if (wasteBinRepository != null) {
+            Optional<WasteBin> binOpt = wasteBinRepository.findByQrCodeIdentifier(cleanCode);
+            if (binOpt.isEmpty()) {
+                binOpt = wasteBinRepository.findByBinCode(cleanCode);
+            }
+            if (binOpt.isPresent()) {
+                WasteBin bin = binOpt.get();
+                Map<String, Object> details = new HashMap<>();
+                details.put("binCode", bin.getBinCode());
+                details.put("category", bin.getWasteCategory().name());
+                details.put("fillPct", bin.getFillPercentage());
+                details.put("capacity", bin.getCapacityKg() + "kg");
+                details.put("currentWeightKg", bin.getCurrentWeightKg());
 
-            return new QrResourceResponse(
-                    "WASTE_BIN",
-                    1L,
-                    (String) bin.get("code"),
-                    (String) bin.get("name"),
-                    (String) bin.get("location"),
-                    "Bio-Hazard Logistics",
-                    (String) bin.get("status"),
-                    (String) bin.get("category"),
-                    LocalDateTime.now().toLocalDate().toString(),
-                    details,
-                    (LocalDateTime) bin.get("updatedAt")
-            );
+                return new QrResourceResponse(
+                        "WASTE_BIN",
+                        bin.getBinId(),
+                        bin.getQrCodeIdentifier(),
+                        bin.getBinName(),
+                        bin.getLocationName() != null ? bin.getLocationName() : "Bio-Hazard Logistics",
+                        bin.getWard() != null ? bin.getWard().getName() : "Bio-Hazard Logistics",
+                        bin.getStatus(),
+                        bin.getWasteCategory().name(),
+                        bin.getLastEmptiedAt() != null ? bin.getLastEmptiedAt().toLocalDate().toString() : null,
+                        details,
+                        bin.getUpdatedAt()
+                );
+            }
         }
 
         throw new ResourceNotFoundException("No registered hospital resource found matching QR identifier: '" + cleanCode + "'.");
@@ -451,9 +456,21 @@ public class QrCodeService {
             case "WASTE_BIN": {
                 String code = request.getQrCodeIdentifier() != null && !request.getQrCodeIdentifier().trim().isEmpty()
                         ? request.getQrCodeIdentifier().trim() : "BIN-" + System.currentTimeMillis() % 10000;
-                registerWasteBin(code, "Bio-Hazard Container (" + code + ")", "Central Bio-Waste Depot", "YELLOW_INFECTIOUS", "NORMAL", 10, "20kg");
+                if (wasteBinRepository != null && wasteBinRepository.findByQrCodeIdentifier(code).isEmpty()) {
+                    WasteBin bin = new WasteBin();
+                    bin.setBinCode(code);
+                    bin.setQrCodeIdentifier(code);
+                    bin.setBinName("Bio-Hazard Container (" + code + ")");
+                    bin.setLocationName("Central Bio-Waste Depot");
+                    bin.setWasteCategory(WasteCategory.YELLOW_INFECTIOUS);
+                    bin.setCapacityKg(new BigDecimal("20.00"));
+                    bin.setCurrentWeightKg(BigDecimal.ZERO);
+                    bin.setFillPercentage(0);
+                    bin.setStatus("ACTIVE_NORMAL");
+                    wasteBinRepository.save(bin);
+                }
                 logger.info("Registered waste bin QR code '{}'", code);
-                return lookupByQrCode(code);
+                return resolveByQrCode(code);
             }
             default:
                 throw new IllegalArgumentException("Unsupported resource type: " + type + ". Supported: ROOM, BED, LINEN, EQUIPMENT, WASTE_BIN");
@@ -522,11 +539,27 @@ public class QrCodeService {
             }
             case "WASTE_BIN": {
                 String newCode = request.getNewQrCodeIdentifier() != null && !request.getNewQrCodeIdentifier().trim().isEmpty()
-                        ? request.getNewQrCodeIdentifier().trim() 
+                        ? request.getNewQrCodeIdentifier().trim()
                         : "BIN-" + (System.currentTimeMillis() % 100000);
-                registerWasteBin(newCode, "Bio-Hazard Container (" + newCode + ")", "Central Bio-Waste Depot", "YELLOW_INFECTIOUS", "NORMAL", 10, "20kg");
+                if (wasteBinRepository != null) {
+                    WasteBin bin = id != null ? wasteBinRepository.findById(id).orElse(null) : null;
+                    if (bin != null) {
+                        bin.setQrCodeIdentifier(newCode);
+                        wasteBinRepository.save(bin);
+                    } else {
+                        WasteBin created = new WasteBin();
+                        created.setBinCode(newCode);
+                        created.setQrCodeIdentifier(newCode);
+                        created.setBinName("Bio-Hazard Container (" + newCode + ")");
+                        created.setLocationName("Central Bio-Waste Depot");
+                        created.setWasteCategory(WasteCategory.YELLOW_INFECTIOUS);
+                        created.setCapacityKg(new BigDecimal("20.00"));
+                        created.setStatus("ACTIVE_NORMAL");
+                        wasteBinRepository.save(created);
+                    }
+                }
                 logger.info("Staff '{}' regenerated Waste Bin QR to '{}' [Reason: {}]", staff, newCode, reason);
-                return lookupByQrCode(newCode);
+                return resolveByQrCode(newCode);
             }
             default:
                 throw new IllegalArgumentException("Unsupported resource type: " + type);
@@ -544,14 +577,15 @@ public class QrCodeService {
         String notes = request.getNotes() != null ? request.getNotes().trim() : "";
 
         // First find what resource this is
-        QrResourceResponse initial = lookupByQrCode(code);
+        QrResourceResponse initial = resolveByQrCode(code);
         String type = initial.getResourceType();
+        QrResourceResponse updated;
 
         switch (type) {
             case "BED": {
                 Bed bed = bedRepository.findById(initial.getResourceId())
                         .orElseThrow(() -> new ResourceNotFoundException("Bed not found with ID: " + initial.getResourceId()));
-                
+
                 if (action.equals("CLEAN_BED")) {
                     bed.setOperationalStatus(OperationalStatus.VACANT_CLEAN);
                     bed.setLastBedsheetChangeAt(LocalDateTime.now());
@@ -580,7 +614,8 @@ public class QrCodeService {
                     } catch (Exception ignored) {}
                 }
                 bedRepository.save(bed);
-                return lookupByQrCode(code);
+                updated = resolveByQrCode(code);
+                break;
             }
             case "ROOM": {
                 Room room = roomRepository.findById(initial.getResourceId())
@@ -603,11 +638,14 @@ public class QrCodeService {
                     } catch (Exception ignored) {}
                 }
                 roomRepository.save(room);
-                return lookupByQrCode(code);
+                updated = resolveByQrCode(code);
+                break;
             }
             case "LINEN": {
                 Linen linen = linenRepository.findById(initial.getResourceId())
                         .orElseThrow(() -> new ResourceNotFoundException("Linen not found with ID: " + initial.getResourceId()));
+                LinenStatus prevStatus = linen.getStatus();
+                String prevLoc = linen.getCurrentLocation();
 
                 if (action.equals("SEND_TO_LAUNDRY")) {
                     linen.setStatus(LinenStatus.IN_LAUNDRY);
@@ -637,87 +675,213 @@ public class QrCodeService {
                     } catch (Exception ignored) {}
                 }
                 linenRepository.save(linen);
-                return lookupByQrCode(code);
+                linenHistoryRepository.save(new LinenHistory(
+                        linen,
+                        action,
+                        prevStatus,
+                        linen.getStatus(),
+                        prevLoc,
+                        linen.getCurrentLocation(),
+                        linen.getAssignedBed() != null ? linen.getAssignedBed().getBedNumber() : null,
+                        linen.getWashCycleCount(),
+                        staff,
+                        notes.isEmpty() ? "Updated via QR workflow action " + action : notes
+                ));
+                updated = resolveByQrCode(code);
+                break;
             }
             case "EQUIPMENT": {
                 Equipment equip = equipmentRepository.findById(initial.getResourceId())
                         .orElseThrow(() -> new ResourceNotFoundException("Equipment not found with ID: " + initial.getResourceId()));
+                EquipmentStatus prevSt = equip.getStatus();
+                EquipmentCondition prevCond = equip.getCondition();
                 if (action.equals("MARK_STERILE") || action.equals("COMPLETE_CLEANING")) {
                     equip.setStatus(EquipmentStatus.AVAILABLE);
+                    equip.setOperationalStatus(OperationalStatus.AVAILABLE_STERILE);
                 } else if (action.equals("REPORT_ISSUE")) {
                     equip.setStatus(EquipmentStatus.MAINTENANCE);
+                    equip.setOperationalStatus(OperationalStatus.UNDER_MAINTENANCE);
                 } else if (request.getTargetStatus() != null) {
                     try {
                         equip.setStatus(EquipmentStatus.valueOf(request.getTargetStatus().trim().toUpperCase()));
                     } catch (Exception ignored) {}
                 }
                 equipmentRepository.save(equip);
-                return lookupByQrCode(code);
+                if (equipmentHistoryRepository != null) {
+                    equipmentHistoryRepository.save(new EquipmentHistory(
+                            equip, action, prevSt, equip.getStatus(),
+                            equip.getLocationName(), equip.getLocationName(),
+                            prevCond, equip.getCondition(), staff,
+                            notes.isEmpty() ? "QR action " + action : notes
+                    ));
+                }
+                updated = resolveByQrCode(code);
+                break;
             }
             case "WASTE_BIN": {
-                Map<String, Object> bin = wasteBinsRegistry.get(code);
-                if (bin != null) {
-                    if (action.equals("EMPTY_BIN") || action.equals("COMPLETE_CLEANING")) {
-                        bin.put("fillPct", 0);
-                        bin.put("status", "NORMAL");
-                    } else if (action.equals("REPORT_ISSUE") || action.equals("REPORT_FULL")) {
-                        bin.put("fillPct", 95);
-                        bin.put("status", "COLLECTION_REQUIRED");
+                if (wasteBinRepository != null) {
+                    WasteBin bin = wasteBinRepository.findById(initial.getResourceId()).orElse(null);
+                    if (bin != null) {
+                        if (action.equals("EMPTY_BIN") || action.equals("COMPLETE_CLEANING")) {
+                            bin.setCurrentWeightKg(BigDecimal.ZERO);
+                            bin.setFillPercentage(0);
+                            bin.setStatus("ACTIVE_NORMAL");
+                            bin.setLastEmptiedAt(LocalDateTime.now());
+                        } else if (action.equals("REPORT_ISSUE") || action.equals("REPORT_FULL")) {
+                            bin.setFillPercentage(95);
+                            bin.setStatus("CRITICAL_FULL");
+                        }
+                        wasteBinRepository.save(bin);
                     }
-                    bin.put("updatedAt", LocalDateTime.now());
                 }
-                return lookupByQrCode(code);
+                updated = resolveByQrCode(code);
+                break;
             }
             default:
                 throw new IllegalArgumentException("Unknown resource type: " + type);
         }
+
+        recordQrScan(updated.getQrCodeIdentifier(), type, updated.getResourceId(), action,
+                updated.getStatus(), updated.getLocation(),
+                notes.isEmpty() ? "Executed QR workflow action: " + action : notes);
+        if (auditService != null) {
+            auditService.logAction("QR_ACTION_" + action, type, updated.getQrCodeIdentifier(),
+                    "Executed QR action " + action + " on " + updated.getResourceName() + " (Status: " + updated.getStatus() + ")");
+        }
+        return updated;
     }
 
     @Transactional(readOnly = true)
     public List<Map<String, Object>> getResourceHistory(String qrCode) {
-        QrResourceResponse res = lookupByQrCode(qrCode);
+        QrResourceResponse res = resolveByQrCode(qrCode);
         List<Map<String, Object>> history = new ArrayList<>();
 
         if ("LINEN".equals(res.getResourceType())) {
-            List<LinenHistory> linenHistories = linenHistoryRepository.findByLinenIdOrderByRecordedAtDesc(res.getResourceId());
-            for (LinenHistory lh : linenHistories) {
-                Map<String, Object> h = new HashMap<>();
-                h.put("historyId", lh.getHistoryId());
-                h.put("actionType", lh.getAction() != null ? lh.getAction() : "STATUS_UPDATE");
-                h.put("status", lh.getNewStatus() != null ? lh.getNewStatus().name() : res.getStatus());
-                h.put("location", lh.getNewLocation());
-                h.put("washCycleCount", lh.getWashCycleCountAtEvent());
-                h.put("staff", lh.getPerformedBy() != null ? lh.getPerformedBy() : "Hygiene Staff");
-                h.put("timestamp", lh.getRecordedAt() != null ? lh.getRecordedAt().toString() : LocalDateTime.now().toString());
-                h.put("notes", lh.getNotes());
-                history.add(h);
+            for (LinenHistory lh : linenHistoryRepository.findByLinenIdOrderByRecordedAtDesc(res.getResourceId())) {
+                history.add(createHistoryEntry(
+                        lh.getAction() != null ? lh.getAction() : "STATUS_UPDATE",
+                        lh.getNotes() != null ? lh.getNotes() : "Linen status updated to " + lh.getNewStatus(),
+                        lh.getPerformedBy() != null ? lh.getPerformedBy() : "Hygiene Staff",
+                        lh.getRecordedAt() != null ? lh.getRecordedAt().toString() : LocalDateTime.now().toString(),
+                        lh.getNewStatus() != null ? lh.getNewStatus().name() : res.getStatus()));
             }
+        } else if ("ROOM".equals(res.getResourceType()) && cleaningLogRepository != null) {
+            cleaningLogRepository.findByRoom_RoomId(res.getResourceId()).forEach(cl ->
+                    history.add(createHistoryEntry(
+                            "CLEANING_" + (cl.getCleaningMethod() != null ? cl.getCleaningMethod().name() : "LOG"),
+                            (cl.getDisinfectantUsed() != null ? cl.getDisinfectantUsed() + " — " : "") + (cl.getNotes() != null ? cl.getNotes() : "Room sanitation completed"),
+                            cl.getPerformedByStaffName() != null ? cl.getPerformedByStaffName() : "Sanitation Staff",
+                            cl.getCompletedAt() != null ? cl.getCompletedAt().toString() : LocalDateTime.now().toString(),
+                            cl.getStatus())));
+        } else if ("BED".equals(res.getResourceType()) && cleaningLogRepository != null) {
+            cleaningLogRepository.findByBed_BedId(res.getResourceId()).forEach(cl ->
+                    history.add(createHistoryEntry(
+                            "BED_CLEANING",
+                            cl.getNotes() != null ? cl.getNotes() : "Bed sanitization performed",
+                            cl.getPerformedByStaffName() != null ? cl.getPerformedByStaffName() : "Sanitation Staff",
+                            cl.getCompletedAt() != null ? cl.getCompletedAt().toString() : LocalDateTime.now().toString(),
+                            cl.getStatus())));
+        } else if ("EQUIPMENT".equals(res.getResourceType()) && equipmentHistoryRepository != null) {
+            equipmentHistoryRepository.findByEquipment_EquipmentIdOrderByRecordedAtDesc(res.getResourceId()).forEach(eh ->
+                    history.add(createHistoryEntry(
+                            eh.getAction(),
+                            eh.getNotes() != null ? eh.getNotes() : "Equipment updated to " + eh.getNewStatus(),
+                            eh.getPerformedBy() != null ? eh.getPerformedBy() : "Biomedical Team",
+                            eh.getRecordedAt() != null ? eh.getRecordedAt().toString() : LocalDateTime.now().toString(),
+                            eh.getNewStatus() != null ? eh.getNewStatus().name() : res.getStatus())));
+        } else if ("WASTE_BIN".equals(res.getResourceType())) {
+            wasteLogRepository.findByWasteBin_BinIdOrderByCollectedAtDesc(res.getResourceId()).forEach(wl ->
+                    history.add(createHistoryEntry(
+                            "WASTE_" + (wl.getWorkflowStatus() != null ? wl.getWorkflowStatus().name() : "COLLECTED"),
+                            wl.getWeightKg() + " kg (" + wl.getWasteCategory().name() + ") -> " + wl.getDisposalDestination(),
+                            wl.getResponsibleStaffName() != null ? wl.getResponsibleStaffName() : "Waste Ops",
+                            wl.getCollectedAt() != null ? wl.getCollectedAt().toString() : LocalDateTime.now().toString(),
+                            wl.getHazardStatus().name())));
         }
 
-        // If no DB history or other resource type, generate authentic chronological audit trace
+        if (qrScanLogRepository != null) {
+            qrScanLogRepository.findByQrCodeIdentifierOrderByScannedAtDesc(res.getQrCodeIdentifier()).forEach(scan ->
+                    history.add(createHistoryEntry(
+                            scan.getActionPerformed(),
+                            scan.getNotes() != null ? scan.getNotes() : "QR scan recorded",
+                            scan.getScannedByName() != null ? scan.getScannedByName() : "Clinical Staff",
+                            scan.getScannedAt() != null ? scan.getScannedAt().toString() : LocalDateTime.now().toString(),
+                            scan.getStatusAfterScan() != null ? scan.getStatusAfterScan() : res.getStatus())));
+        }
+
+        auditLogRepository.findByEntityTypeAndEntityId(res.getResourceType(), res.getQrCodeIdentifier()).forEach(al ->
+                history.add(createHistoryEntry(
+                        al.getActionType(),
+                        al.getDescription(),
+                        al.getActorName() != null ? al.getActorName() : "Hospital System",
+                        al.getCreatedAt() != null ? al.getCreatedAt().toString() : LocalDateTime.now().toString(),
+                        res.getStatus())));
+
+        history.sort((a, b) -> String.valueOf(b.get("timestamp")).compareTo(String.valueOf(a.get("timestamp"))));
+
         if (history.isEmpty()) {
-            LocalDateTime now = LocalDateTime.now();
-            if ("BED".equals(res.getResourceType())) {
-                history.add(createHistoryEntry("TERMINAL_CLEAN", "Bed sanitised with hospital-grade quaternary ammonium disinfectant", "Nurse Specialist Sarah M.", now.minusHours(2).toString(), res.getStatus()));
-                history.add(createHistoryEntry("LINEN_CHANGED", "Clean antimicrobial bedsheet and pillow set fitted", "Clinical Cleaner Davis K.", now.minusHours(5).toString(), "VACANT_CLEAN"));
-                history.add(createHistoryEntry("INSPECTION_CHECK", "Bed frame integrity and electrical controls verified", "Biomed Tech Alex W.", now.minusDays(1).toString(), "OPERATIONAL"));
-                history.add(createHistoryEntry("BED_INITIALIZED", "Bed registered and allocated to isolation room", "Central Admin", now.minusDays(30).toString(), "INITIALIZED"));
-            } else if ("ROOM".equals(res.getResourceType())) {
-                history.add(createHistoryEntry("TERMINAL_CLEAN", "Complete deep decontamination and contact point sterilisation", "Infection Team Lead R. Patel", now.minusHours(1).toString(), res.getStatus()));
-                history.add(createHistoryEntry("UVC_CYCLE_COMPLETED", "Mobile Xenon UVC autonomous disinfection run (15 min log-5 reduction)", "Robotics System Autolog", now.minusHours(2).toString(), "DISINFECTED"));
-                history.add(createHistoryEntry("HEPA_FLOW_VERIFIED", "Positive laminar airflow pressure and 0.3um particle count within cleanroom bounds", "HVAC Sensor Grid", now.minusHours(4).toString(), "AIRFLOW_OPTIMAL"));
-                history.add(createHistoryEntry("BIO_WASTE_REMOVED", "Infectious waste bagged and removed according to protocol", "Logistics Tech", now.minusHours(8).toString(), "DISPOSED"));
-            } else if ("LINEN".equals(res.getResourceType())) {
-                history.add(createHistoryEntry("LAUNDRY_WASH", "Thermal barrier wash cycle at 71°C completed with eco-disinfectant", "Laundry Team Hub", now.minusDays(1).toString(), "CLEAN"));
-                history.add(createHistoryEntry("AUTOCLAVE_PASS", "Passed microbiological culture verification test", "Quality Officer", now.minusDays(2).toString(), "CLEAN"));
-                history.add(createHistoryEntry("INTAKE", "Linen received from ICU isolation change", "Central Supply", now.minusDays(3).toString(), "IN_LAUNDRY"));
-            } else {
-                history.add(createHistoryEntry("AUDIT_INSPECTION", "Asset identity and clinical readiness verified via QR scanner", "Clinical Staff", now.minusHours(3).toString(), res.getStatus()));
-                history.add(createHistoryEntry("SYSTEM_REGISTRATION", "Cryptographic asset identifier assigned", "Hospital Registry", now.minusDays(60).toString(), "REGISTERED"));
-            }
+            history.add(createHistoryEntry(
+                    "REGISTERED",
+                    res.getResourceName() + " (" + res.getQrCodeIdentifier() + ") active in registry",
+                    "Hospital Asset Registry",
+                    res.getUpdatedAt() != null ? res.getUpdatedAt().toString() : LocalDateTime.now().toString(),
+                    res.getStatus()));
         }
 
         return history;
+    }
+
+    @Transactional(readOnly = true)
+    public List<Map<String, Object>> getScanHistory(String resourceType) {
+        if (qrScanLogRepository == null) return List.of();
+        List<QrScanLog> logs = (resourceType != null && !resourceType.isBlank() && !"ALL".equalsIgnoreCase(resourceType))
+                ? qrScanLogRepository.findByResourceTypeOrderByScannedAtDesc(resourceType.trim().toUpperCase())
+                : qrScanLogRepository.findTop50ByOrderByScannedAtDesc();
+        return logs.stream().map(s -> {
+            Map<String, Object> m = new LinkedHashMap<>();
+            m.put("scanId", s.getScanId());
+            m.put("qrCodeIdentifier", s.getQrCodeIdentifier());
+            m.put("resourceType", s.getResourceType());
+            m.put("resourceId", s.getResourceId());
+            m.put("actionPerformed", s.getActionPerformed());
+            m.put("scannedByName", s.getScannedByName());
+            m.put("statusAfterScan", s.getStatusAfterScan());
+            m.put("locationContext", s.getLocationContext());
+            m.put("notes", s.getNotes());
+            m.put("scannedAt", s.getScannedAt());
+            return m;
+        }).collect(Collectors.toList());
+    }
+
+    private void recordQrScan(String code, String type, Long resourceId, String action,
+                              String statusAfter, String location, String notes) {
+        if (qrScanLogRepository == null) return;
+        try {
+            QrScanLog log = new QrScanLog();
+            log.setQrCodeIdentifier(code);
+            log.setResourceType(type);
+            log.setResourceId(resourceId);
+            log.setActionPerformed(action);
+            log.setStatusAfterScan(statusAfter);
+            log.setLocationContext(location);
+            log.setNotes(notes);
+            log.setScannedAt(LocalDateTime.now());
+            User user = resolveCurrentUserEntity();
+            log.setScannedBy(user);
+            log.setScannedByName(user != null ? user.getFullName() : getCurrentStaff());
+            qrScanLogRepository.save(log);
+        } catch (Exception e) {
+            logger.warn("Non-fatal QR scan log save error: {}", e.getMessage());
+        }
+    }
+
+    private User resolveCurrentUserEntity() {
+        if (userRepository == null) return null;
+        Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+        if (auth != null && auth.getName() != null && !auth.getName().equals("anonymousUser")) {
+            return userRepository.findByEmail(auth.getName()).orElse(null);
+        }
+        return null;
     }
 
     private Map<String, Object> createHistoryEntry(String actionType, String notes, String staff, String timestamp, String status) {

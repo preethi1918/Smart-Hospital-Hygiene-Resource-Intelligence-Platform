@@ -1014,6 +1014,9 @@ public class DataInitializer implements CommandLineRunner {
             WasteBin b4 = createWasteBin("BIN-MED-BLK-01", "Ward 3A General Segregation Station",
                     "QR-BIN-MED-BLK", WasteCategory.BLACK_GENERAL_NONHAZARDOUS, medWard, null,
                     "Medical Ward 3A Utility Bay", "30.00", "11.40", 38, "ACTIVE_NORMAL");
+            createWasteBin("BIN-ICU-01", "ICU Bio-Waste Container #1",
+                    "BIN-ICU-01", WasteCategory.YELLOW_INFECTIOUS, icuWard, icuBay,
+                    "Intensive Isolation Ward - RM-305", "20.00", "8.40", 42, "ACTIVE_NORMAL");
 
             if (wasteLogRepository.count() == 0) {
                 User collector = userRepository.findByEmail("cleaner@hospital.com")

@@ -26,7 +26,7 @@ public class QrCodeController {
     }
 
     @GetMapping("/resources")
-    @PreAuthorize("hasAnyRole('ADMIN', 'HOSPITAL_MANAGER', 'CLEANING_STAFF', 'MAINTENANCE_STAFF', 'STORE_MANAGER', 'AUDITOR')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'HOSPITAL_MANAGER', 'HYGIENE_SUPERVISOR', 'CLEANING_STAFF', 'MAINTENANCE_STAFF', 'STORE_MANAGER', 'AUDITOR')")
     public ResponseEntity<ApiResponse<List<QrResourceResponse>>> getResources(
             @RequestParam(required = false, defaultValue = "ALL") String type,
             @RequestParam(required = false) String search) {
@@ -35,14 +35,14 @@ public class QrCodeController {
     }
 
     @GetMapping("/lookup/{code}")
-    @PreAuthorize("hasAnyRole('ADMIN', 'HOSPITAL_MANAGER', 'CLEANING_STAFF', 'MAINTENANCE_STAFF', 'STORE_MANAGER', 'AUDITOR')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'HOSPITAL_MANAGER', 'HYGIENE_SUPERVISOR', 'CLEANING_STAFF', 'MAINTENANCE_STAFF', 'STORE_MANAGER', 'AUDITOR')")
     public ResponseEntity<ApiResponse<QrResourceResponse>> lookup(@PathVariable String code) {
         QrResourceResponse resource = qrCodeService.lookupByQrCode(code);
         return ResponseEntity.ok(ApiResponse.success("Resource successfully identified via QR code", resource));
     }
 
     @PostMapping("/generate")
-    @PreAuthorize("hasAnyRole('ADMIN', 'HOSPITAL_MANAGER')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'HOSPITAL_MANAGER', 'HYGIENE_SUPERVISOR')")
     public ResponseEntity<ApiResponse<QrResourceResponse>> generate(@Valid @RequestBody QrGenerateRequest request) {
         QrResourceResponse response = qrCodeService.generateQrCode(request);
         return ResponseEntity.status(HttpStatus.CREATED)
@@ -50,23 +50,31 @@ public class QrCodeController {
     }
 
     @PutMapping("/regenerate")
-    @PreAuthorize("hasAnyRole('ADMIN', 'HOSPITAL_MANAGER')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'HOSPITAL_MANAGER', 'HYGIENE_SUPERVISOR')")
     public ResponseEntity<ApiResponse<QrResourceResponse>> regenerate(@Valid @RequestBody QrRegenerateRequest request) {
         QrResourceResponse response = qrCodeService.regenerateQrCode(request);
         return ResponseEntity.ok(ApiResponse.success("Resource QR identifier regenerated successfully", response));
     }
 
     @PostMapping("/action")
-    @PreAuthorize("hasAnyRole('ADMIN', 'HOSPITAL_MANAGER', 'CLEANING_STAFF', 'MAINTENANCE_STAFF', 'STORE_MANAGER')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'HOSPITAL_MANAGER', 'HYGIENE_SUPERVISOR', 'CLEANING_STAFF', 'MAINTENANCE_STAFF', 'STORE_MANAGER')")
     public ResponseEntity<ApiResponse<QrResourceResponse>> executeAction(@Valid @RequestBody QrActionRequest request) {
         QrResourceResponse response = qrCodeService.executeAction(request);
         return ResponseEntity.ok(ApiResponse.success("QR action executed successfully", response));
     }
 
     @GetMapping("/history/{code}")
-    @PreAuthorize("hasAnyRole('ADMIN', 'HOSPITAL_MANAGER', 'CLEANING_STAFF', 'MAINTENANCE_STAFF', 'STORE_MANAGER', 'AUDITOR')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'HOSPITAL_MANAGER', 'HYGIENE_SUPERVISOR', 'CLEANING_STAFF', 'MAINTENANCE_STAFF', 'STORE_MANAGER', 'AUDITOR')")
     public ResponseEntity<ApiResponse<List<Map<String, Object>>>> getHistory(@PathVariable String code) {
         List<Map<String, Object>> history = qrCodeService.getResourceHistory(code);
         return ResponseEntity.ok(ApiResponse.success("Resource history retrieved successfully", history));
+    }
+
+    @GetMapping("/scans")
+    @PreAuthorize("hasAnyRole('ADMIN', 'HOSPITAL_MANAGER', 'HYGIENE_SUPERVISOR', 'CLEANING_STAFF', 'MAINTENANCE_STAFF', 'STORE_MANAGER', 'AUDITOR')")
+    public ResponseEntity<ApiResponse<List<Map<String, Object>>>> getRecentScans(
+            @RequestParam(required = false) String resourceType) {
+        return ResponseEntity.ok(ApiResponse.success("QR scan history retrieved successfully",
+                qrCodeService.getScanHistory(resourceType)));
     }
 }

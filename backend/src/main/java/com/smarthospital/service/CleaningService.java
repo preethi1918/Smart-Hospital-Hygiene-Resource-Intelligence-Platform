@@ -1,10 +1,12 @@
 package com.smarthospital.service;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.smarthospital.dto.*;
 import com.smarthospital.exception.ResourceNotFoundException;
 import com.smarthospital.model.*;
 import com.smarthospital.model.enums.*;
 import com.smarthospital.repository.*;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
@@ -24,6 +26,17 @@ public class CleaningService {
     private final UserRepository userRepository;
     private final RoomRepository roomRepository;
     private final BedRepository bedRepository;
+
+    @Autowired(required = false)
+    private CleaningChecklistRepository checklistRepository;
+    @Autowired(required = false)
+    private CleaningScheduleRepository scheduleRepository;
+    @Autowired(required = false)
+    private WardRepository wardRepository;
+    @Autowired(required = false)
+    private AuditService auditService;
+    @Autowired(required = false)
+    private ObjectMapper objectMapper;
 
     public CleaningService(TaskRepository taskRepository,
                            CleaningLogRepository cleaningLogRepository,
@@ -515,5 +528,248 @@ public class CleaningService {
         res.setCompletedAt(log.getCompletedAt());
         res.setCreatedAt(log.getCreatedAt());
         return res;
+    }
+
+    // --- Structured Cleaning Checklists ---
+
+    @Transactional(readOnly = true)
+    public List<Map<String, Object>> listChecklists(Long taskId, Long roomId) {
+        if (checklistRepository == null) return List.of();
+        List<CleaningChecklist> list;
+        if (taskId != null) {
+            list = checklistRepository.findFirstByTask_TaskIdOrderByCreatedAtDesc(taskId)
+                    .map(List::of).orElse(List.of());
+        } else if (roomId != null) {
+            list = checklistRepository.findByRoom_RoomIdOrderByCreatedAtDesc(roomId);
+        } else {
+            list = checklistRepository.findAllByOrderByCreatedAtDesc();
+        }
+        return list.stream().map(this::toChecklistDto).collect(Collectors.toList());
+    }
+
+    @Transactional
+    @SuppressWarnings("unchecked")
+    public Map<String, Object> saveChecklist(Map<String, Object> body) {
+        CleaningChecklist chk = new CleaningChecklist();
+        chk.setChecklistCode("CHK-" + (System.currentTimeMillis() % 1000000));
+        chk.setChecklistName(body.get("checklistName") != null ? body.get("checklistName").toString() : "Hygiene Verification Checklist");
+
+        if (body.get("taskId") != null && !body.get("taskId").toString().isBlank()) {
+            Long tid = Long.valueOf(body.get("taskId").toString());
+            Task t = taskRepository.findById(tid).orElseThrow(() -> new ResourceNotFoundException("Task not found: " + tid));
+            chk.setTask(t);
+            if (t.getTargetRoom() != null) chk.setRoom(t.getTargetRoom());
+        }
+        if (chk.getRoom() == null && body.get("roomId") != null && !body.get("roomId").toString().isBlank()) {
+            Long rid = Long.valueOf(body.get("roomId").toString());
+            chk.setRoom(roomRepository.findById(rid).orElseThrow(() -> new ResourceNotFoundException("Room not found: " + rid)));
+        }
+
+        List<Map<String, Object>> items = new ArrayList<>();
+        if (body.get("items") instanceof List<?> rawList) {
+            for (Object o : rawList) {
+                if (o instanceof Map<?, ?> m) {
+                    Map<String, Object> item = new LinkedHashMap<>();
+                    item.put("key", m.get("key") != null ? m.get("key").toString() : UUID.randomUUID().toString());
+                    item.put("label", m.get("label") != null ? m.get("label").toString() : "Inspection check");
+                    item.put("required", m.get("required") == null || Boolean.parseBoolean(m.get("required").toString()));
+                    item.put("checked", Boolean.parseBoolean(String.valueOf(m.get("checked"))));
+                    items.add(item);
+                }
+            }
+        }
+        int total = items.size();
+        int done = (int) items.stream().filter(i -> Boolean.TRUE.equals(i.get("checked"))).count();
+        boolean allRequired = items.stream()
+                .filter(i -> Boolean.TRUE.equals(i.get("required")))
+                .allMatch(i -> Boolean.TRUE.equals(i.get("checked")));
+        BigDecimal pct = total == 0 ? BigDecimal.ZERO
+                : BigDecimal.valueOf(Math.round((done * 10000.0) / total) / 100.0);
+
+        String json = "[]";
+        try {
+            json = objectMapper != null ? objectMapper.writeValueAsString(items) : "[]";
+        } catch (Exception ignored) {}
+
+        chk.setItemsJson(json);
+        chk.setTotalItems(total);
+        chk.setCompletedItems(done);
+        chk.setCompletionPercentage(pct);
+        chk.setAllRequiredPassed(total > 0 && allRequired);
+        chk.setNotes(body.get("notes") != null ? body.get("notes").toString() : null);
+
+        CleaningChecklist saved = checklistRepository.save(chk);
+        if (auditService != null) {
+            auditService.logAction("CLEANING_CHECKLIST_SUBMITTED", "CLEANING_CHECKLIST", saved.getChecklistCode(),
+                    "Submitted checklist " + saved.getChecklistName() + " (" + done + "/" + total + " passed)");
+        }
+        return toChecklistDto(saved);
+    }
+
+    @Transactional
+    public Map<String, Object> verifyChecklist(Long checklistId, String notes) {
+        CleaningChecklist chk = checklistRepository.findById(checklistId)
+                .orElseThrow(() -> new ResourceNotFoundException("Checklist not found: " + checklistId));
+        chk.setVerifiedBy(getCurrentUser());
+        chk.setVerifiedAt(LocalDateTime.now());
+        if (notes != null && !notes.isBlank()) chk.setNotes(notes);
+        CleaningChecklist saved = checklistRepository.save(chk);
+        if (auditService != null) {
+            auditService.logAction("CLEANING_CHECKLIST_VERIFIED", "CLEANING_CHECKLIST", saved.getChecklistCode(),
+                    "Verified cleaning checklist " + saved.getChecklistCode());
+        }
+        return toChecklistDto(saved);
+    }
+
+    // --- Recurring & Deep Cleaning Schedules ---
+
+    @Transactional(readOnly = true)
+    public List<Map<String, Object>> listSchedules(Integer wardId, Boolean deepOnly, Boolean overdueOnly) {
+        if (scheduleRepository == null) return List.of();
+        LocalDateTime now = LocalDateTime.now();
+        return scheduleRepository.findByActiveTrueOrderByNextDueAtAsc().stream()
+                .filter(s -> wardId == null || (s.getWard() != null && s.getWard().getWardId().equals(wardId)))
+                .filter(s -> !Boolean.TRUE.equals(deepOnly) || Boolean.TRUE.equals(s.getIsDeepCleaning()))
+                .filter(s -> !Boolean.TRUE.equals(overdueOnly) || (s.getNextDueAt() != null && s.getNextDueAt().isBefore(now)))
+                .map(s -> toScheduleDto(s, now))
+                .collect(Collectors.toList());
+    }
+
+    @Transactional
+    public Map<String, Object> createSchedule(Map<String, Object> body) {
+        CleaningSchedule s = new CleaningSchedule();
+        s.setScheduleCode("SCH-" + (System.currentTimeMillis() % 1000000));
+        s.setScheduleName(body.get("scheduleName") != null ? body.get("scheduleName").toString() : "Scheduled Sanitization Cycle");
+        if (body.get("roomId") != null && !body.get("roomId").toString().isBlank()) {
+            Room r = roomRepository.findById(Long.valueOf(body.get("roomId").toString()))
+                    .orElseThrow(() -> new ResourceNotFoundException("Room not found"));
+            s.setRoom(r);
+            s.setWard(r.getWard());
+        }
+        if (s.getWard() == null && body.get("wardId") != null && !body.get("wardId").toString().isBlank() && wardRepository != null) {
+            s.setWard(wardRepository.findById(Integer.valueOf(body.get("wardId").toString()))
+                    .orElseThrow(() -> new ResourceNotFoundException("Ward not found")));
+        }
+        if (body.get("locationType") != null) {
+            s.setLocationType(CleaningLocationType.valueOf(body.get("locationType").toString().toUpperCase()));
+        }
+        if (body.get("cleaningMethod") != null) {
+            s.setCleaningMethod(CleaningMethod.valueOf(body.get("cleaningMethod").toString().toUpperCase()));
+        }
+        int freq = body.get("frequencyHours") != null ? Integer.parseInt(body.get("frequencyHours").toString()) : 12;
+        s.setFrequencyHours(Math.max(1, freq));
+        s.setIsDeepCleaning(Boolean.parseBoolean(String.valueOf(body.getOrDefault("isDeepCleaning", false))));
+        s.setNextDueAt(body.get("nextDueAt") != null && !body.get("nextDueAt").toString().isBlank()
+                ? LocalDateTime.parse(body.get("nextDueAt").toString())
+                : LocalDateTime.now().plusHours(freq));
+        if (body.get("assignedStaffId") != null && !body.get("assignedStaffId").toString().isBlank()) {
+            s.setAssignedStaff(userRepository.findById(Long.valueOf(body.get("assignedStaffId").toString())).orElse(null));
+        }
+        CleaningSchedule saved = scheduleRepository.save(s);
+        if (auditService != null) {
+            auditService.logAction("CLEANING_SCHEDULE_CREATED", "CLEANING_SCHEDULE", saved.getScheduleCode(),
+                    "Created recurring cleaning schedule: " + saved.getScheduleName());
+        }
+        return toScheduleDto(saved, LocalDateTime.now());
+    }
+
+    @Transactional
+    public Map<String, Object> executeSchedule(Long scheduleId) {
+        CleaningSchedule s = scheduleRepository.findById(scheduleId)
+                .orElseThrow(() -> new ResourceNotFoundException("Schedule not found: " + scheduleId));
+        LocalDateTime now = LocalDateTime.now();
+
+        Task t = new Task();
+        t.setTaskCode("TSK-SCH-" + (System.currentTimeMillis() % 100000));
+        t.setTaskType(Boolean.TRUE.equals(s.getIsDeepCleaning()) ? TaskType.UVC_STERILIZATION_CYCLE : TaskType.TERMINAL_ROOM_CLEAN);
+        t.setPriority(Boolean.TRUE.equals(s.getIsDeepCleaning()) ? TaskPriority.URGENT : TaskPriority.ROUTINE);
+        t.setTargetRoom(s.getRoom());
+        t.setTargetWard(s.getWard());
+        t.setLocationType(s.getLocationType());
+        t.setLocationName(s.getRoom() != null ? "Room " + s.getRoom().getRoomNumber()
+                : (s.getWard() != null ? s.getWard().getName() : s.getScheduleName()));
+        t.setTargetQrCode(s.getRoom() != null ? s.getRoom().getQrCodeIdentifier() : null);
+        t.setAssignedTo(s.getAssignedStaff());
+        t.setAssignedStaffName(s.getAssignedStaff() != null ? s.getAssignedStaff().getFullName() : getCurrentStaffName());
+        t.setAssignedBy(getCurrentUser() != null ? getCurrentUser() : userRepository.findAll().get(0));
+        t.setScheduledStartTime(now);
+        t.setDeadlineAt(now.plusHours(2));
+        t.setStatus(s.getAssignedStaff() != null ? TaskStatus.ASSIGNED : TaskStatus.PENDING);
+        t.setSpecialInstructions("Generated from schedule " + s.getScheduleCode() + " (" + s.getCleaningMethod().name() + ")");
+        Task savedTask = taskRepository.save(t);
+
+        s.setLastExecutedAt(now);
+        s.setNextDueAt(now.plusHours(s.getFrequencyHours() != null ? s.getFrequencyHours() : 12));
+        scheduleRepository.save(s);
+
+        if (auditService != null) {
+            auditService.logAction("CLEANING_SCHEDULE_DISPATCHED", "CLEANING_SCHEDULE", s.getScheduleCode(),
+                    "Dispatched cleaning task " + savedTask.getTaskCode() + " from schedule " + s.getScheduleName());
+        }
+        return Map.of("schedule", toScheduleDto(s, now), "generatedTask", toTaskResponse(savedTask));
+    }
+
+    @Transactional(readOnly = true)
+    public Map<String, Object> detectMissedCleanings() {
+        LocalDateTime now = LocalDateTime.now();
+        List<CleaningTaskResponse> overdueTasks = taskRepository.findAll().stream()
+                .filter(t -> t.getStatus() == TaskStatus.OVERDUE || ((t.getStatus() == TaskStatus.PENDING
+                        || t.getStatus() == TaskStatus.ASSIGNED || t.getStatus() == TaskStatus.IN_PROGRESS)
+                        && ((t.getDeadlineAt() != null && t.getDeadlineAt().isBefore(now))
+                        || (t.getScheduledStartTime() != null && t.getScheduledStartTime().plusHours(2).isBefore(now)))))
+                .map(this::toTaskResponse)
+                .collect(Collectors.toList());
+
+        List<Map<String, Object>> overdueSchedules = scheduleRepository == null ? List.of()
+                : scheduleRepository.findByActiveTrueAndNextDueAtBeforeOrderByNextDueAtAsc(now).stream()
+                .map(s -> toScheduleDto(s, now))
+                .collect(Collectors.toList());
+
+        Map<String, Object> res = new LinkedHashMap<>();
+        res.put("overdueTasksCount", overdueTasks.size());
+        res.put("overdueSchedulesCount", overdueSchedules.size());
+        res.put("overdueTasks", overdueTasks);
+        res.put("overdueSchedules", overdueSchedules);
+        return res;
+    }
+
+    private Map<String, Object> toChecklistDto(CleaningChecklist chk) {
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("checklistId", chk.getChecklistId());
+        m.put("checklistCode", chk.getChecklistCode());
+        m.put("checklistName", chk.getChecklistName());
+        m.put("taskId", chk.getTask() != null ? chk.getTask().getTaskId() : null);
+        m.put("roomId", chk.getRoom() != null ? chk.getRoom().getRoomId() : null);
+        m.put("roomNumber", chk.getRoom() != null ? chk.getRoom().getRoomNumber() : null);
+        m.put("itemsJson", chk.getItemsJson());
+        m.put("totalItems", chk.getTotalItems());
+        m.put("completedItems", chk.getCompletedItems());
+        m.put("completionPercentage", chk.getCompletionPercentage());
+        m.put("allRequiredPassed", chk.getAllRequiredPassed());
+        m.put("verifiedByName", chk.getVerifiedBy() != null ? chk.getVerifiedBy().getFullName() : null);
+        m.put("verifiedAt", chk.getVerifiedAt());
+        m.put("notes", chk.getNotes());
+        m.put("createdAt", chk.getCreatedAt());
+        return m;
+    }
+
+    private Map<String, Object> toScheduleDto(CleaningSchedule s, LocalDateTime now) {
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("scheduleId", s.getScheduleId());
+        m.put("scheduleCode", s.getScheduleCode());
+        m.put("scheduleName", s.getScheduleName());
+        m.put("roomId", s.getRoom() != null ? s.getRoom().getRoomId() : null);
+        m.put("roomNumber", s.getRoom() != null ? s.getRoom().getRoomNumber() : null);
+        m.put("wardId", s.getWard() != null ? s.getWard().getWardId() : null);
+        m.put("wardName", s.getWard() != null ? s.getWard().getName() : null);
+        m.put("locationType", s.getLocationType() != null ? s.getLocationType().name() : "ROOM");
+        m.put("cleaningMethod", s.getCleaningMethod() != null ? s.getCleaningMethod().name() : "SURFACE_CHEMICAL_WIPE");
+        m.put("frequencyHours", s.getFrequencyHours());
+        m.put("isDeepCleaning", s.getIsDeepCleaning());
+        m.put("assignedStaffName", s.getAssignedStaff() != null ? s.getAssignedStaff().getFullName() : "Pool Allocation");
+        m.put("nextDueAt", s.getNextDueAt());
+        m.put("lastExecutedAt", s.getLastExecutedAt());
+        m.put("overdue", s.getNextDueAt() != null && s.getNextDueAt().isBefore(now));
+        return m;
     }
 }

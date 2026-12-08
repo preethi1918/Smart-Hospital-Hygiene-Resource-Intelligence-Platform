@@ -1,0 +1,165 @@
+{
+  "trained_at": "2026-12-08T06:38:05.207965+00:00",
+  "model_version": "1.0.0",
+  "models": {
+    "cleaning_workload": {
+      "algorithm": "GradientBoostingRegressor",
+      "task_type": "regression",
+      "dataset_rows": 600,
+      "train_rows": 480,
+      "test_rows": 120,
+      "mae": 1.8799,
+      "rmse": 2.3078,
+      "r2": 0.961,
+      "top_features": [
+        {
+          "feature": "occupied_rooms",
+          "importance": 0.8544
+        },
+        {
+          "feature": "total_rooms",
+          "importance": 0.0437
+        },
+        {
+          "feature": "ward_criticality_weight",
+          "importance": 0.0345
+        },
+        {
+          "feature": "pending_tasks",
+          "importance": 0.0337
+        }
+      ]
+    },
+    "ward_hygiene_deterioration": {
+      "algorithm": "RandomForestClassifier",
+      "task_type": "multiclass_classification",
+      "classes": {
+        "0": "STABLE",
+        "1": "AT_RISK",
+        "2": "DETERIORATING"
+      },
+      "dataset_rows": 600,
+      "train_rows": 480,
+      "test_rows": 120,
+      "accuracy": 0.9833,
+      "f1_weighted": 0.9751,
+      "top_features": [
+        {
+          "feature": "current_hygiene_score",
+          "importance": 0.2797
+        },
+        {
+          "feature": "cleaning_completion_rate",
+          "importance": 0.2607
+        },
+        {
+          "feature": "linen_availability_rate",
+          "importance": 0.1211
+        },
+        {
+          "feature": "equipment_readiness_rate",
+          "importance": 0.0963
+        }
+      ]
+    },
+    "linen_demand": {
+      "algorithm": "RandomForestRegressor",
+      "task_type": "regression",
+      "dataset_rows": 550,
+      "train_rows": 440,
+      "test_rows": 110,
+      "mae": 3.1049,
+      "rmse": 3.8787,
+      "r2": 0.9837,
+      "top_features": [
+        {
+          "feature": "occupied_beds",
+          "importance": 0.9217
+        },
+        {
+          "feature": "critical_ward_ratio",
+          "importance": 0.033
+        },
+        {
+          "feature": "due_for_change_count",
+          "importance": 0.0251
+        },
+        {
+          "feature": "total_beds",
+          "importance": 0.0102
+        }
+      ]
+    },
+    "inventory_forecast": {
+      "algorithm": "GradientBoostingRegressor",
+      "task_type": "regression",
+      "dataset_rows": 550,
+      "train_rows": 440,
+      "test_rows": 110,
+      "mae": 2.9008,
+      "rmse": 5.9776,
+      "r2": 0.9834,
+      "top_features": [
+        {
+          "feature": "daily_consumption_avg",
+          "importance": 0.6969
+        },
+        {
+          "feature": "current_stock",
+          "importance": 0.2788
+        },
+        {
+          "feature": "occupied_rooms",
+          "importance": 0.0141
+        },
+        {
+          "feature": "minimum_threshold",
+          "importance": 0.0093
+        }
+      ]
+    },
+    "equipment_maintenance_risk": {
+      "algorithm": "RandomForestClassifier",
+      "task_type": "binary_classification",
+      "dataset_rows": 600,
+      "train_rows": 480,
+      "test_rows": 120,
+      "accuracy": 0.9417,
+      "f1_weighted": 0.924,
+      "roc_auc": 0.992,
+      "top_features": [
+        {
+          "feature": "days_since_last_maintenance",
+          "importance": 0.3027
+        },
+        {
+          "feature": "days_until_next_due",
+          "importance": 0.2146
+        },
+        {
+          "feature": "total_downtime_minutes",
+          "importance": 0.1572
+        },
+        {
+          "feature": "past_maintenance_count",
+          "importance": 0.1504
+        }
+      ]
+    },
+    "consumption_anomaly": {
+      "algorithm": "IsolationForest",
+      "task_type": "unsupervised_anomaly_detection",
+      "dataset_rows": 500,
+      "train_rows": 400,
+      "test_rows": 100,
+      "detected_outlier_rate": 0.06,
+      "contamination_target": 0.08,
+      "features": [
+        "occupancy_ratio",
+        "daily_linen_changes",
+        "daily_chemical_liters",
+        "daily_waste_kg"
+      ]
+    }
+  }
+}

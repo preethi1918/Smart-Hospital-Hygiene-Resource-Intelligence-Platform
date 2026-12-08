@@ -52,8 +52,8 @@ function proxyToSpringBoot(req, res) {
   proxyReq.end();
 }
 
-// Intercept Spring Boot Structure, Linen, Auth, QR, and Cleaning routes
-app.use(['/api/hospitals*', '/api/buildings*', '/api/floors*', '/api/wards*', '/api/rooms*', '/api/beds*', '/api/linen*', '/api/auth*', '/api/qr*', '/api/cleaning*'], (req, res) => {
+// Intercept Spring Boot Structure, Linen, Equipment, Auth, QR, and Cleaning routes
+app.use(['/api/hospitals*', '/api/buildings*', '/api/floors*', '/api/wards*', '/api/rooms*', '/api/beds*', '/api/linen*', '/api/equipment*', '/api/auth*', '/api/qr*', '/api/cleaning*'], (req, res) => {
   proxyToSpringBoot(req, res);
 });
 
@@ -171,9 +171,13 @@ app.post('/api/actions/reset', (req, res) => {
   res.json({ success: true, message: 'All hospital zones and simulation data reset to optimal baseline.' });
 });
 
-// Route aliases for Mobile & React QR Scanner and Cleaning Management
+// Route aliases for Mobile & React QR Scanner, Cleaning, and Equipment Management
 app.use('/cleaning', (req, res) => {
   res.sendFile(path.join(__dirname, '../public/cleaning.html'));
+});
+
+app.use(['/equipment', '/equipment.html'], (req, res) => {
+  res.sendFile(path.join(__dirname, '../public/equipment.html'));
 });
 
 app.get(['/scanner', '/scan'], (req, res) => {

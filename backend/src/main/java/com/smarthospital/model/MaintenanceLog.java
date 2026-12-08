@@ -24,8 +24,11 @@ public class MaintenanceLog {
     private Equipment equipment;
 
     @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "performed_by_user_id", nullable = false)
+    @JoinColumn(name = "performed_by_user_id", nullable = true)
     private User performedBy;
+
+    @Column(name = "performed_by_staff_name", length = 150)
+    private String performedByStaffName;
 
     @Enumerated(EnumType.STRING)
     @Column(name = "maintenance_type", nullable = false, length = 50)
@@ -72,6 +75,9 @@ public class MaintenanceLog {
 
     public User getPerformedBy() { return performedBy; }
     public void setPerformedBy(User performedBy) { this.performedBy = performedBy; }
+
+    public String getPerformedByStaffName() { return performedByStaffName; }
+    public void setPerformedByStaffName(String performedByStaffName) { this.performedByStaffName = performedByStaffName; }
 
     public MaintenanceType getMaintenanceType() { return maintenanceType; }
     public void setMaintenanceType(MaintenanceType maintenanceType) { this.maintenanceType = maintenanceType; }

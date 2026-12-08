@@ -643,9 +643,13 @@ public class QrCodeService {
                 Equipment equip = equipmentRepository.findById(initial.getResourceId())
                         .orElseThrow(() -> new ResourceNotFoundException("Equipment not found with ID: " + initial.getResourceId()));
                 if (action.equals("MARK_STERILE") || action.equals("COMPLETE_CLEANING")) {
-                    equip.setOperationalStatus(OperationalStatus.AVAILABLE_STERILE);
+                    equip.setStatus(EquipmentStatus.AVAILABLE);
                 } else if (action.equals("REPORT_ISSUE")) {
-                    equip.setOperationalStatus(OperationalStatus.UNDER_MAINTENANCE);
+                    equip.setStatus(EquipmentStatus.MAINTENANCE);
+                } else if (request.getTargetStatus() != null) {
+                    try {
+                        equip.setStatus(EquipmentStatus.valueOf(request.getTargetStatus().trim().toUpperCase()));
+                    } catch (Exception ignored) {}
                 }
                 equipmentRepository.save(equip);
                 return lookupByQrCode(code);

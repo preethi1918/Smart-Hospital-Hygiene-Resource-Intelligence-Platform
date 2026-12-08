@@ -16,10 +16,10 @@ class TestMlPredictiveService(unittest.TestCase):
         cls.proc = subprocess.Popen(
             [sys.executable, "-m", "uvicorn", "app:app", "--host", "127.0.0.1", "--port", "8011"],
             cwd=str(BASE_DIR),
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
         )
-        deadline = time.time() + 20
+        deadline = time.time() + 45
         while time.time() < deadline:
             try:
                 with urllib.request.urlopen("http://127.0.0.1:8011/health", timeout=2) as resp:
